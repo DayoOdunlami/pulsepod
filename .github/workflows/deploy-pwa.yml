@@ -1,4 +1,4 @@
-name: Deploy PulsePod PWA to GitHub Pages
+name: Deploy PulsePod PWA & OTA Bundle to GitHub Pages
 
 on:
   push:
@@ -25,7 +25,24 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npm run build
+      - name: Build PWA with deterministic version tag
+        run: |
+          APP_VER="v$(date -u +%Y.%m.%d)-${GITHUB_SHA::7}"
+          echo "APP_VER=${APP_VER}" >> "$GITHUB_ENV"
+          VITE_APP_VERSION="${APP_VER}" npm run build
+      - name: Package self-hosted Capacitor OTA bundle & update.json
+        run: |
+          (cd dist && zip -r ../pulsepod-bundle.zip .)
+          mv pulsepod-bundle.zip dist/pulsepod-bundle.zip
+          cat > dist/update.json <<EOF
+          {
+            "version": "${APP_VER}",
+            "nativeVersion": "1.2.0",
+            "builtAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "bundleUrl": "https://dayoodunlami.github.io/pulsepod/pulsepod-bundle.zip",
+            "apkUrl": "https://github.com/DayoOdunlami/pulsepod/releases/download/latest-apk/PulsePod-android.apk"
+          }
+          EOF
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

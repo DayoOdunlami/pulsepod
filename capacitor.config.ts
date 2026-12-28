@@ -16,6 +16,12 @@ const config: CapacitorConfig = {
         noDeviceFound: 'No BlazePod found nearby',
       },
     },
+    CapacitorUpdater: {
+      // Self-hosted OTA via GitHub Pages (update.json) — no Capgo cloud servers contacted
+      autoUpdate: false,
+      resetWhenUpdate: true,
+      statsUrl: '',
+    },
   },
 };
 

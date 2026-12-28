@@ -17,6 +17,7 @@
   "dependencies": {
     "@capacitor-community/bluetooth-le": "^9.0.0",
     "@capacitor/core": "^9.2.1",
+    "@capgo/capacitor-updater": "^9.1.9",
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

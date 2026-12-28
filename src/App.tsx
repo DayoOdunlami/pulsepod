@@ -10,6 +10,7 @@ import {
   Moon,
   Play,
   Plus,
+  RefreshCw,
   RotateCcw,
   Sliders,
   Square,
@@ -49,6 +50,15 @@ import {
   sessionToCsv,
   type ThemeMode,
 } from './storage/store';
+import {
+  APP_BUILD_VERSION,
+  applyStagedUpdate,
+  checkAndStageUpdate,
+  DEFAULT_APK_URL,
+  getActiveBundleInfo,
+  resetToBuiltInBundle,
+  type UpdateStatus,
+} from './updater/appUpdater';
 import { PodArena } from './components/PodArena';
 import { DrillBuilder } from './components/DrillBuilder';
 import { PodsPanel } from './components/PodsPanel';
@@ -95,7 +105,37 @@ export function App() {
   const [sessions, setSessions] = useState<SessionRecord[]>(() => loadSessions());
   const [selectedDrillId, setSelectedDrillId] = useState<string>(PRESET_DRILLS[0].id);
   const [runError, setRunError] = useState<string | null>(null);
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus>({
+    state: 'idle',
+    activeVersion: APP_BUILD_VERSION,
+    isOtaBundle: false,
+  });
+  const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
   const lastSavedSessionId = useRef<string | null>(null);
+
+  const handleCheckUpdate = async () => {
+    const info = await getActiveBundleInfo();
+    setUpdateStatus({ state: 'checking', ...info });
+    const next = await checkAndStageUpdate();
+    setUpdateStatus(next);
+    if (next.state === 'ota-ready' || next.state === 'pwa-update' || next.state === 'native-update') {
+      setUpdateBannerDismissed(false);
+    }
+  };
+
+  useEffect(() => {
+    void getActiveBundleInfo().then((info) =>
+      setUpdateStatus((prev) => ({ ...prev, ...info }))
+    );
+    const timer = setTimeout(() => {
+      void checkAndStageUpdate().then((next) => {
+        if (next.state !== 'offline') {
+          setUpdateStatus(next);
+        }
+      });
+    }, 1800);
+    return () => clearTimeout(timer);
+  }, []);
 
   const activeAthlete = useMemo(
     () => athletes.find((a) => a.id === activeAthleteId) ?? athletes[0],
@@ -360,6 +400,109 @@ export function App() {
       </header>
 
       <main className="main-content">
+        {!isRunning && !updateBannerDismissed && updateStatus.state === 'ota-ready' && (
+          <div
+            className="notice notice-success"
+            style={{
+              marginBottom: 16,
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div>
+              <strong>Update Ready ({updateStatus.remote.version})</strong> — downloaded safely in
+              the background.
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => void applyStagedUpdate(updateStatus.bundleId)}
+              >
+                <RefreshCw size={15} />
+                Apply Now
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setUpdateBannerDismissed(true)}
+              >
+                Later
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!isRunning && !updateBannerDismissed && updateStatus.state === 'pwa-update' && (
+          <div
+            className="notice notice-success"
+            style={{
+              marginBottom: 16,
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div>
+              <strong>New Version Ready ({updateStatus.remote.version})</strong>
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => window.location.reload()}
+              >
+                <RefreshCw size={15} />
+                Refresh
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setUpdateBannerDismissed(true)}
+              >
+                Later
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!isRunning && !updateBannerDismissed && updateStatus.state === 'native-update' && (
+          <div
+            className="notice notice-warn"
+            style={{
+              marginBottom: 16,
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div>
+              <strong>Native Android Update (v{updateStatus.remote.nativeVersion})</strong> —
+              includes native Bluetooth/OS improvements.
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <a
+                href={updateStatus.remote.apkUrl || DEFAULT_APK_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-primary btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <Download size={15} />
+                Download APK
+              </a>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setUpdateBannerDismissed(true)}
+              >
+                Later
+              </button>
+            </div>
+          </div>
+        )}
+
         {tab === 'train' && (
           <div>
             <div className="page-header">
@@ -740,6 +883,11 @@ export function App() {
             pods={pods}
             transportKind={transportKind}
             logs={logs}
+            updateStatus={updateStatus}
+            onCheckUpdate={() => void handleCheckUpdate()}
+            onApplyOta={(bundleId) => void applyStagedUpdate(bundleId)}
+            onReloadPwa={() => window.location.reload()}
+            onResetBuiltIn={() => void resetToBuiltInBundle()}
           />
         )}
 

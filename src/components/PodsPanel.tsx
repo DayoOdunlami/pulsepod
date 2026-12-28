@@ -14,12 +14,19 @@ import { POD_COLORS } from '../ble/protocol';
 import type { PodManager } from '../ble/PodManager';
 import type { DiagnosticLogEntry, PodState, TransportKind } from '../ble/types';
 import { SensitivityProbeCard } from './SensitivityProbeCard';
+import { UpdateCard } from './UpdateCard';
+import type { UpdateStatus } from '../updater/appUpdater';
 
 interface PodsPanelProps {
   manager: PodManager;
   pods: PodState[];
   transportKind: TransportKind;
   logs: DiagnosticLogEntry[];
+  updateStatus: UpdateStatus;
+  onCheckUpdate: () => void;
+  onApplyOta: (bundleId: string) => void;
+  onReloadPwa: () => void;
+  onResetBuiltIn: () => void;
 }
 
 const BRIGHTNESS_PRESETS = [
@@ -28,7 +35,17 @@ const BRIGHTNESS_PRESETS = [
   { label: 'Sun (100%)', value: 1.0 },
 ];
 
-export function PodsPanel({ manager, pods, transportKind, logs }: PodsPanelProps) {
+export function PodsPanel({
+  manager,
+  pods,
+  transportKind,
+  logs,
+  updateStatus,
+  onCheckUpdate,
+  onApplyOta,
+  onReloadPwa,
+  onResetBuiltIn,
+}: PodsPanelProps) {
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [manualHex, setManualHex] = useState('');
@@ -437,6 +454,15 @@ export function PodsPanel({ manager, pods, transportKind, logs }: PodsPanelProps
           </div>
         )}
       </div>
+
+      {/* App Updates & Rollback Safety */}
+      <UpdateCard
+        status={updateStatus}
+        onCheck={onCheckUpdate}
+        onApplyOta={onApplyOta}
+        onReloadPwa={onReloadPwa}
+        onResetBuiltIn={onResetBuiltIn}
+      />
     </div>
   );
 }
