@@ -3,13 +3,28 @@ import type { PodManager } from '../ble/PodManager';
 import type { PodState, PodTapEvent } from '../ble/types';
 import {
   computeSessionStats,
+  type AthleteProfile,
   type DrillConfig,
   type HitRecord,
   type SessionRecord,
 } from '../domain/drills';
 import { audioCues } from './audio';
 
-export type RunnerPhase = 'idle' | 'countdown' | 'running' | 'resting' | 'finished';
+export type RunnerPhase = 'idle' | 'armed' | 'countdown' | 'running' | 'resting' | 'finished';
+export type StartMode = 'now' | 'on_hit';
+
+export interface StartDrillOptions {
+  startMode?: StartMode;
+  athlete?: AthleteProfile;
+}
+
+export interface TapFeedback {
+  id: string;
+  podId: string;
+  label: string;
+  tone: 'fast' | 'normal' | 'error';
+  at: number;
+}
 
 export interface ActiveCue {
   podId: string;
@@ -36,6 +51,8 @@ export interface LiveSessionState {
   falseTapCount: number;
   streak: number;
   lastReactionMs: number | null;
+  runningAvgMs: number | null;
+  lastTapFeedback: TapFeedback | null;
   p1Score: number;
   p2Score: number;
   survivalLives: number;
@@ -75,6 +92,9 @@ export class DrillRunner {
   private roundElapsedOffsetMs = 0;
   private lastLitPodId: string | null = null;
   private homeBaseExpectHome = true;
+  private activeAthlete: AthleteProfile = { id: 'athlete-default', name: 'Me' };
+  private timedSumMs = 0;
+  private timedCount = 0;
 
   // Mode-specific internal state
   private memorySequence: string[] = [];
@@ -99,7 +119,7 @@ export class DrillRunner {
     return () => this.listeners.delete(listener);
   }
 
-  async start(drill: DrillConfig): Promise<void> {
+  async start(drill: DrillConfig, options: StartDrillOptions = {}): Promise<void> {
     await this.stop(false);
 
     const pods = this.manager.getPods();
@@ -109,10 +129,14 @@ export class DrillRunner {
       );
     }
 
+    const startMode = options.startMode ?? 'now';
+    this.activeAthlete = options.athlete ?? { id: 'athlete-default', name: 'Me' };
     this.sessionStartedAt = Date.now();
     this.roundElapsedOffsetMs = 0;
     this.lastLitPodId = null;
     this.homeBaseExpectHome = true;
+    this.timedSumMs = 0;
+    this.timedCount = 0;
     this.memorySequence = [];
     this.memoryInputIdx = 0;
     this.memoryMaxCompleted = 0;
@@ -123,13 +147,14 @@ export class DrillRunner {
 
     this.state = {
       ...this.emptyState(),
-      phase: 'countdown',
+      phase: startMode === 'on_hit' ? 'armed' : 'countdown',
       drill,
       countdownValue: 3,
       currentRound: 1,
       totalRounds: Math.max(1, drill.rounds),
       remainingMs: drill.endCondition === 'time' ? drill.durationSec * 1000 : null,
-      cuePrompt: 'GET READY',
+      cuePrompt: startMode === 'on_hit' ? 'TAP ANY POD TO START' : 'GET READY',
+      cuePromptColor: startMode === 'on_hit' ? 'white' : null,
       survivalLives: this.survivalLives,
       survivalWindowMs: this.survivalWindowMs,
     };
@@ -138,6 +163,14 @@ export class DrillRunner {
     await this.manager.turnOffAll();
     this.unsubTap = this.manager.onTap((ev) => this.handleTap(ev));
 
+    if (startMode === 'on_hit') {
+      audioCues.arm(drill.soundEnabled);
+      for (const pod of pods) {
+        void this.manager.setColor(pod.id, POD_COLORS.white.rgb, 'white', true);
+      }
+      return;
+    }
+
     this.runCountdown(3, () => this.beginRound());
   }
 
@@ -145,6 +178,7 @@ export class DrillRunner {
     const hadDrill = this.state.drill;
     const hadHits = this.state.hits.length > 0;
     const wasActive =
+      this.state.phase === 'armed' ||
       this.state.phase === 'running' ||
       this.state.phase === 'resting' ||
       this.state.phase === 'countdown';
@@ -321,6 +355,8 @@ export class DrillRunner {
       drillId: drill.id,
       drillName: drill.name,
       mode: drill.mode,
+      athleteId: this.activeAthlete.id,
+      athleteName: this.activeAthlete.name,
       startedAt: this.sessionStartedAt,
       finishedAt: Date.now(),
       podCount: this.manager.getPods().length,
@@ -631,7 +667,25 @@ export class DrillRunner {
 
   private handleTap(ev: PodTapEvent): void {
     const drill = this.state.drill;
-    if (!drill || this.state.phase !== 'running') return;
+    if (!drill) return;
+
+    // Hands-free Start-on-Hit trigger
+    if (this.state.phase === 'armed') {
+      void this.manager.turnOffAll();
+      this.sessionStartedAt = Date.now();
+      audioCues.goSignal(drill.soundEnabled);
+      this.state.lastTapFeedback = {
+        id: makeHitId(),
+        podId: ev.podId,
+        label: 'GO!',
+        tone: 'fast',
+        at: Date.now(),
+      };
+      this.schedule(() => this.beginRound(), 180);
+      return;
+    }
+
+    if (this.state.phase !== 'running') return;
 
     const pod = this.manager.getPods().find((p) => p.id === ev.podId);
     if (!pod) return;
@@ -648,7 +702,7 @@ export class DrillRunner {
       this.schedule(() => void this.manager.turnOff(ev.podId), 180);
 
       if (ev.podId === expectedPodId) {
-        audioCues.hit(drill.soundEnabled);
+        audioCues.hit(drill.soundEnabled, this.state.streak + 1);
         this.memoryInputIdx++;
         this.state.sequenceProgress = this.memoryInputIdx;
         this.recordOutcome(pod, colorId, 'hit', null, false);
@@ -714,7 +768,7 @@ export class DrillRunner {
     const player: 1 | 2 | undefined =
       cue.role === 'p1' ? 1 : cue.role === 'p2' ? 2 : undefined;
 
-    audioCues.hit(drill.soundEnabled);
+    audioCues.hit(drill.soundEnabled, this.state.streak + 1);
     this.recordOutcome(pod, cue.colorId, 'hit', reactionMs, hardwareTimed, player);
 
     // Check hit-count end condition
@@ -789,19 +843,47 @@ export class DrillRunner {
 
     this.state.hits = [...this.state.hits, rec];
     if (outcome === 'hit') {
+      const prevAvg = this.state.runningAvgMs;
       this.state.hitCount++;
       this.state.streak++;
-      if (reactionMs !== null) {
+      if (reactionMs !== null && reactionMs > 0) {
         this.state.lastReactionMs = reactionMs;
+        this.timedSumMs += reactionMs;
+        this.timedCount++;
+        this.state.runningAvgMs = Math.round(this.timedSumMs / this.timedCount);
       }
+      this.state.lastTapFeedback = {
+        id: rec.id,
+        podId: pod.id,
+        label: reactionMs !== null ? `${reactionMs} ms` : 'HIT',
+        tone:
+          reactionMs !== null && prevAvg !== null && reactionMs < prevAvg
+            ? 'fast'
+            : 'normal',
+        at: Date.now(),
+      };
       if (player === 1) this.state.p1Score++;
       if (player === 2) this.state.p2Score++;
     } else if (outcome === 'miss') {
       this.state.missCount++;
       this.state.streak = 0;
+      this.state.lastTapFeedback = {
+        id: rec.id,
+        podId: pod.id,
+        label: 'MISS',
+        tone: 'error',
+        at: Date.now(),
+      };
     } else {
       this.state.falseTapCount++;
       this.state.streak = 0;
+      this.state.lastTapFeedback = {
+        id: rec.id,
+        podId: pod.id,
+        label: 'HOLD!',
+        tone: 'error',
+        at: Date.now(),
+      };
     }
     this.emit();
   }
@@ -863,6 +945,8 @@ export class DrillRunner {
       falseTapCount: 0,
       streak: 0,
       lastReactionMs: null,
+      runningAvgMs: null,
+      lastTapFeedback: null,
       p1Score: 0,
       p2Score: 0,
       survivalLives: 3,

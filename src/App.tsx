@@ -1,14 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Award,
   BarChart3,
   Bluetooth,
   Download,
+  Hand,
+  Maximize2,
+  Minimize2,
   Moon,
   Play,
+  Plus,
   RotateCcw,
   Sliders,
   Square,
   Sun,
+  User,
   Zap,
 } from 'lucide-react';
 import { podManager } from './ble/PodManager';
@@ -17,18 +23,27 @@ import type { DiagnosticLogEntry, PodState, TransportKind } from './ble/types';
 import {
   MODE_LABELS,
   PRESET_DRILLS,
+  type ArenaFormation,
+  type AthleteProfile,
   type DrillConfig,
   type SessionRecord,
 } from './domain/drills';
-import { DrillRunner, type LiveSessionState } from './engine/DrillRunner';
+import { DrillRunner, type LiveSessionState, type StartMode } from './engine/DrillRunner';
 import {
+  addAthlete,
   deleteCustomDrill,
   deleteSession,
   downloadTextFile,
+  getDrillPersonalBest,
+  loadActiveAthleteId,
+  loadAthletes,
   loadCustomDrills,
+  loadFormation,
   loadSessions,
   loadTheme,
+  saveActiveAthleteId,
   saveCustomDrill,
+  saveFormation,
   saveSession,
   saveTheme,
   sessionToCsv,
@@ -60,6 +75,15 @@ export function App() {
 
   const [tab, setTab] = useState<TabId>('train');
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
+  const [formation, setFormation] = useState<ArenaFormation>(() => loadFormation());
+  const [courtMode, setCourtMode] = useState(false);
+  const [startMode, setStartMode] = useState<StartMode>('now');
+
+  const [athletes, setAthletes] = useState<AthleteProfile[]>(() => loadAthletes());
+  const [activeAthleteId, setActiveAthleteId] = useState<string>(() => loadActiveAthleteId());
+  const [addingAthlete, setAddingAthlete] = useState(false);
+  const [newAthleteName, setNewAthleteName] = useState('');
+
   const [pods, setPods] = useState<PodState[]>(() => podManager.getPods());
   const [transportKind, setTransportKind] = useState<TransportKind>(() =>
     podManager.getTransportKind()
@@ -73,6 +97,11 @@ export function App() {
   const [runError, setRunError] = useState<string | null>(null);
   const lastSavedSessionId = useRef<string | null>(null);
 
+  const activeAthlete = useMemo(
+    () => athletes.find((a) => a.id === activeAthleteId) ?? athletes[0],
+    [athletes, activeAthleteId]
+  );
+
   const allDrills = useMemo(
     () => [...customDrills, ...PRESET_DRILLS],
     [customDrills]
@@ -83,10 +112,43 @@ export function App() {
     [allDrills, selectedDrillId]
   );
 
+  // Personal Best for the currently selected (or active) drill + athlete
+  const activeDrillId = live.drill?.id ?? selectedDrill.id;
+  const priorPb = useMemo(
+    () =>
+      getDrillPersonalBest(
+        sessions,
+        activeDrillId,
+        activeAthlete.id,
+        live.finishedSession?.id
+      ),
+    [sessions, activeDrillId, activeAthlete.id, live.finishedSession?.id]
+  );
+
+  const isNewPb = useMemo(() => {
+    const fin = live.finishedSession;
+    if (!fin || fin.stats.avgMs === null) return false;
+    if (!priorPb || priorPb.bestAvgMs === null) return fin.stats.totalHits >= 3;
+    return fin.stats.avgMs < priorPb.bestAvgMs;
+  }, [live.finishedSession, priorPb]);
+
+  const livePbDeltaMs = useMemo(() => {
+    if (live.runningAvgMs === null || !priorPb?.bestAvgMs) return null;
+    return live.runningAvgMs - priorPb.bestAvgMs;
+  }, [live.runningAvgMs, priorPb]);
+
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     saveTheme(theme);
   }, [theme]);
+
+  useEffect(() => {
+    saveFormation(formation);
+  }, [formation]);
+
+  useEffect(() => {
+    saveActiveAthleteId(activeAthlete.id);
+  }, [activeAthlete.id]);
 
   useEffect(() => {
     const unsubs = [
@@ -113,7 +175,12 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) {
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'SELECT' ||
+          target.tagName === 'TEXTAREA')
+      ) {
         return;
       }
       if (e.key === 'Escape' && live.phase !== 'idle') {
@@ -130,26 +197,44 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [live.phase, pods, runner, transportKind]);
 
-  const handleStartDrill = async (drill: DrillConfig) => {
+  const handleStartDrill = async (drill: DrillConfig, overrideMode?: StartMode) => {
     setRunError(null);
     setSelectedDrillId(drill.id);
     setTab('train');
     try {
-      await runner.start(drill);
+      await runner.start(drill, {
+        startMode: overrideMode ?? startMode,
+        athlete: activeAthlete,
+      });
     } catch (err) {
       setRunError(err instanceof Error ? err.message : String(err));
     }
   };
 
+  const handleCreateAthlete = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newAthleteName.trim()) return;
+    const { athletes: next, created } = addAthlete(newAthleteName);
+    setAthletes(next);
+    setActiveAthleteId(created.id);
+    setNewAthleteName('');
+    setAddingAthlete(false);
+  };
+
   const isRunning =
-    live.phase === 'countdown' || live.phase === 'running' || live.phase === 'resting';
+    live.phase === 'armed' ||
+    live.phase === 'countdown' ||
+    live.phase === 'running' ||
+    live.phase === 'resting';
 
   const clockValue =
-    live.phase === 'resting'
-      ? `00:${String(live.restRemainingSec).padStart(2, '0')}.0`
-      : live.remainingMs !== null
-        ? formatClock(live.remainingMs)
-        : formatClock(live.elapsedMs);
+    live.phase === 'armed'
+      ? 'READY'
+      : live.phase === 'resting'
+        ? `00:${String(live.restRemainingSec).padStart(2, '0')}.0`
+        : live.remainingMs !== null
+          ? formatClock(live.remainingMs)
+          : formatClock(live.elapsedMs);
 
   const navItems: Array<{ id: TabId; label: string; icon: typeof Zap }> = [
     { id: 'train', label: 'Train', icon: Zap },
@@ -159,7 +244,7 @@ export function App() {
   ];
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${courtMode ? 'court-view-active' : ''}`}>
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand">
@@ -185,6 +270,53 @@ export function App() {
           </nav>
 
           <div className="topbar-actions">
+            {/* Free Athlete Switcher */}
+            {addingAthlete ? (
+              <form onSubmit={handleCreateAthlete} className="athlete-add-form">
+                <input
+                  className="athlete-inline-input"
+                  value={newAthleteName}
+                  onChange={(e) => setNewAthleteName(e.target.value)}
+                  placeholder="Athlete name"
+                  autoFocus
+                  aria-label="New athlete name"
+                />
+                <button type="submit" className="btn btn-primary btn-sm">
+                  Add
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setAddingAthlete(false)}
+                >
+                  Cancel
+                </button>
+              </form>
+            ) : (
+              <div className="athlete-picker">
+                <User size={15} className="athlete-icon" aria-hidden="true" />
+                <select
+                  className="athlete-select"
+                  value={activeAthlete.id}
+                  aria-label="Active athlete profile"
+                  onChange={(e) => {
+                    if (e.target.value === '__add__') {
+                      setAddingAthlete(true);
+                    } else {
+                      setActiveAthleteId(e.target.value);
+                    }
+                  }}
+                >
+                  {athletes.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                  <option value="__add__">+ Add Athlete…</option>
+                </select>
+              </div>
+            )}
+
             <button
               type="button"
               className="status-chip"
@@ -201,7 +333,7 @@ export function App() {
                 }`}
               />
               <span className="mono">{pods.length}</span>
-              <span>
+              <span className="hide-xs">
                 {transportKind === 'virtual'
                   ? 'Sim'
                   : transportKind === 'capacitor'
@@ -230,11 +362,46 @@ export function App() {
               <div>
                 <h1 className="page-title">Reflex Training Arena</h1>
                 <p className="page-subtitle">
-                  All 8 modes and custom drills unlocked. Hardware-timed in milliseconds on real
-                  BlazePods or testable right now in Virtual Simulator mode.
+                  Training as <strong>{activeAthlete.name}</strong>
+                  {priorPb?.bestAvgMs ? (
+                    <>
+                      {' '}
+                      • Drill PB:{' '}
+                      <span className="mono" style={{ fontWeight: 700 }}>
+                        {priorPb.bestAvgMs} ms
+                      </span>
+                    </>
+                  ) : (
+                    ' • Hardware millisecond timing, zero paywalls.'
+                  )}
                 </p>
               </div>
-              <div style={{ display: 'flex', gap: 8 }}>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${courtMode ? 'btn-primary' : ''}`}
+                  onClick={() => setCourtMode((v) => !v)}
+                  title="Expand giant 3-metre readable display for gym or court walls"
+                >
+                  {courtMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                  {courtMode ? 'Exit Court View' : 'Court View'}
+                </button>
+
+                {!isRunning && (
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${startMode === 'on_hit' ? 'btn-primary' : ''}`}
+                    onClick={() =>
+                      setStartMode((m) => (m === 'now' ? 'on_hit' : 'now'))
+                    }
+                    title="Start on Hit lights pods white so you can walk into stance and tap any pod to start hands-free"
+                  >
+                    <Hand size={16} />
+                    {startMode === 'on_hit' ? 'Start on Hit: ON' : 'Start on Hit'}
+                  </button>
+                )}
+
                 {isRunning ? (
                   <button
                     type="button"
@@ -251,7 +418,9 @@ export function App() {
                     onClick={() => void handleStartDrill(selectedDrill)}
                   >
                     <Play size={17} />
-                    Start {selectedDrill.name}
+                    {startMode === 'on_hit'
+                      ? `Arm ${selectedDrill.name}`
+                      : `Start ${selectedDrill.name}`}
                   </button>
                 )}
               </div>
@@ -263,12 +432,12 @@ export function App() {
               </div>
             )}
 
-            <div className="train-layout">
-              {/* Left: Live Telemetry & Pod Arena */}
-              <div className="panel">
+            <div className={`train-layout ${courtMode ? 'court-layout' : ''}`}>
+              {/* Left / Full: Live Telemetry & Spatial Pod Arena */}
+              <div className={`panel ${courtMode ? 'court-panel' : ''}`}>
                 <div className="telemetry-bar">
                   <div>
-                    <div className="cue-banner">
+                    <div className={`cue-banner ${courtMode ? 'court-cue' : ''}`}>
                       {live.cuePromptColor && (
                         <span
                           className="cue-swatch"
@@ -279,30 +448,45 @@ export function App() {
                         {live.phase === 'idle' ? selectedDrill.name : live.cuePrompt}
                       </span>
                     </div>
-                    <div className="hint-text" style={{ marginTop: 2 }}>
+                    <div className="hint-text" style={{ marginTop: 3 }}>
                       {live.phase === 'idle'
                         ? selectedDrill.subtitle
-                        : `Round ${live.currentRound} of ${live.totalRounds}${
-                            live.drill?.mode === 'survival'
-                              ? ` • ${live.survivalLives} lives left`
-                              : ''
-                          }`}
+                        : live.phase === 'armed'
+                          ? 'Walk into position — tap any white pod to start immediately'
+                          : `Round ${live.currentRound} of ${live.totalRounds}${
+                              live.drill?.mode === 'survival'
+                                ? ` • ${live.survivalLives} lives left`
+                                : ''
+                            }`}
                     </div>
                   </div>
-                  <div className="clock-readout mono">{clockValue}</div>
+                  <div style={{ textAlign: 'right' }}>
+                    <div className={`clock-readout mono ${courtMode ? 'court-clock' : ''}`}>
+                      {clockValue}
+                    </div>
+                    {livePbDeltaMs !== null && live.phase === 'running' && (
+                      <div
+                        className={`pb-delta mono ${
+                          livePbDeltaMs <= 0 ? 'pb-faster' : 'pb-slower'
+                        }`}
+                      >
+                        {livePbDeltaMs <= 0 ? `${livePbDeltaMs}` : `+${livePbDeltaMs}`} ms vs PB
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {live.drill?.mode === 'versus_2p' && live.phase !== 'idle' && (
                   <div className="versus-strip">
                     <div className="versus-side">
                       <span>Player 1</span>
-                      <strong className="mono" style={{ fontSize: '1.3rem' }}>
+                      <strong className="mono" style={{ fontSize: '1.35rem' }}>
                         {live.p1Score}
                       </strong>
                     </div>
                     <div className="versus-side">
                       <span>Player 2</span>
-                      <strong className="mono" style={{ fontSize: '1.3rem' }}>
+                      <strong className="mono" style={{ fontSize: '1.35rem' }}>
                         {live.p2Score}
                       </strong>
                     </div>
@@ -312,29 +496,37 @@ export function App() {
                 <div className="live-metrics-row">
                   <div className="metric-cell">
                     <div className="metric-label">Hits</div>
-                    <div className="metric-value mono">{live.hitCount}</div>
+                    <div className={`metric-value mono ${courtMode ? 'court-metric' : ''}`}>
+                      {live.hitCount}
+                    </div>
                   </div>
                   <div className="metric-cell">
-                    <div className="metric-label">Last Tap</div>
-                    <div className="metric-value mono">
+                    <div className="metric-label">Last / Avg</div>
+                    <div className={`metric-value mono ${courtMode ? 'court-metric' : ''}`}>
                       {live.lastReactionMs !== null ? `${live.lastReactionMs} ms` : '—'}
                     </div>
                   </div>
                   <div className="metric-cell">
                     <div className="metric-label">Miss / Err</div>
-                    <div className="metric-value mono">
+                    <div className={`metric-value mono ${courtMode ? 'court-metric' : ''}`}>
                       {live.missCount + live.falseTapCount}
                     </div>
                   </div>
                   <div className="metric-cell">
                     <div className="metric-label">Streak</div>
-                    <div className="metric-value mono">{live.streak}</div>
+                    <div className={`metric-value mono ${courtMode ? 'court-metric' : ''}`}>
+                      {live.streak}
+                    </div>
                   </div>
                 </div>
 
                 <PodArena
                   pods={pods}
                   isVirtual={transportKind === 'virtual'}
+                  formation={formation}
+                  onChangeFormation={setFormation}
+                  lastFeedback={live.lastTapFeedback}
+                  courtMode={courtMode}
                   onTapVirtualPod={(podId) => podManager.simulateTap(podId)}
                 />
 
@@ -355,15 +547,9 @@ export function App() {
                   )}
                 </div>
 
-                {/* Instant Post-Session Summary */}
+                {/* Oversized Court-Readable Post-Session Scoreboard */}
                 {live.phase === 'finished' && live.finishedSession && (
-                  <div
-                    style={{
-                      marginTop: 20,
-                      paddingTop: 18,
-                      borderTop: '1px solid var(--border-strong)',
-                    }}
-                  >
+                  <div className="finish-scoreboard">
                     <div
                       style={{
                         display: 'flex',
@@ -374,24 +560,16 @@ export function App() {
                         marginBottom: 14,
                       }}
                     >
-                      <div>
-                        <strong style={{ fontSize: '1.08rem' }}>
-                          Run Summary — {live.finishedSession.drillName}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                        <strong style={{ fontSize: '1.15rem' }}>
+                          {live.finishedSession.drillName} — Complete
                         </strong>
-                        <div className="hint-text">
-                          Avg{' '}
-                          <span className="mono">
-                            {live.finishedSession.stats.avgMs ?? '—'} ms
-                          </span>{' '}
-                          • Fastest{' '}
-                          <span className="mono">
-                            {live.finishedSession.stats.fastestMs ?? '—'} ms
-                          </span>{' '}
-                          • Accuracy{' '}
-                          <span className="mono">
-                            {live.finishedSession.stats.accuracyPct}%
+                        {isNewPb && (
+                          <span className="pb-badge mono">
+                            <Award size={14} />
+                            NEW PB
                           </span>
-                        </div>
+                        )}
                       </div>
                       <div style={{ display: 'flex', gap: 8 }}>
                         <button
@@ -399,10 +577,7 @@ export function App() {
                           className="btn btn-sm"
                           onClick={() => {
                             const s = live.finishedSession!;
-                            downloadTextFile(
-                              `pulsepod-${s.id}.csv`,
-                              sessionToCsv(s)
-                            );
+                            downloadTextFile(`pulsepod-${s.id}.csv`, sessionToCsv(s));
                           }}
                         >
                           <Download size={15} />
@@ -419,6 +594,54 @@ export function App() {
                       </div>
                     </div>
 
+                    <div className="finish-big-row">
+                      <div>
+                        <div className="metric-label">Avg Reaction</div>
+                        <div className="finish-big-num mono">
+                          {live.finishedSession.stats.avgMs !== null
+                            ? `${live.finishedSession.stats.avgMs} ms`
+                            : `${live.finishedSession.stats.totalHits} hits`}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="metric-label">Fastest</div>
+                        <div className="finish-big-num mono">
+                          {live.finishedSession.stats.fastestMs !== null
+                            ? `${live.finishedSession.stats.fastestMs} ms`
+                            : '—'}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="metric-label">Accuracy</div>
+                        <div className="finish-big-num mono">
+                          {live.finishedSession.stats.accuracyPct}%
+                        </div>
+                      </div>
+                    </div>
+
+                    {(live.finishedSession.stats.fatigueDeltaMs !== null ||
+                      (live.finishedSession.stats.leftAvgMs &&
+                        live.finishedSession.stats.rightAvgMs)) && (
+                      <div className="hint-text mono" style={{ marginBottom: 12 }}>
+                        {live.finishedSession.stats.fatigueDeltaMs !== null && (
+                          <span>
+                            Split: {live.finishedSession.stats.firstHalfAvgMs}→
+                            {live.finishedSession.stats.secondHalfAvgMs} ms (
+                            {live.finishedSession.stats.fatigueDeltaMs >= 0 ? '+' : ''}
+                            {live.finishedSession.stats.fatigueDeltaMs} ms)
+                          </span>
+                        )}
+                        {live.finishedSession.stats.leftAvgMs &&
+                          live.finishedSession.stats.rightAvgMs && (
+                            <span>
+                              {' '}
+                              · L {live.finishedSession.stats.leftAvgMs} ms / R{' '}
+                              {live.finishedSession.stats.rightAvgMs} ms
+                            </span>
+                          )}
+                      </div>
+                    )}
+
                     <ReactionChart
                       hits={live.finishedSession.hits}
                       avgMs={live.finishedSession.stats.avgMs}
@@ -427,67 +650,73 @@ export function App() {
                 )}
               </div>
 
-              {/* Right: Drill Library */}
-              <div>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    marginBottom: 10,
-                  }}
-                >
-                  <h2 className="section-heading" style={{ margin: 0 }}>
-                    Drills ({allDrills.length})
-                  </h2>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => setTab('builder')}
+              {/* Right: Drill Library (hidden when Court View is expanded) */}
+              {!courtMode && (
+                <div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      marginBottom: 10,
+                    }}
                   >
-                    <Sliders size={15} />
-                    Create Custom
-                  </button>
-                </div>
+                    <h2 className="section-heading" style={{ margin: 0 }}>
+                      Drills ({allDrills.length})
+                    </h2>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setTab('builder')}
+                    >
+                      <Plus size={15} />
+                      Create Custom
+                    </button>
+                  </div>
 
-                <div className="drill-list">
-                  {allDrills.map((d) => {
-                    const isSelected = d.id === selectedDrill.id;
-                    return (
-                      <button
-                        key={d.id}
-                        type="button"
-                        className={`drill-row ${isSelected ? 'selected' : ''}`}
-                        onClick={() => {
-                          setSelectedDrillId(d.id);
-                          setRunError(null);
-                          if (live.phase === 'finished') runner.dismissFinished();
-                        }}
-                        disabled={isRunning}
-                      >
-                        <div className="drill-row-main">
-                          <div className="drill-row-title">
-                            <span>{d.name}</span>
-                            {d.isCustom && <span className="tag tag-accent">Custom</span>}
+                  <div className="drill-list">
+                    {allDrills.map((d) => {
+                      const isSelected = d.id === selectedDrill.id;
+                      const drillPb = getDrillPersonalBest(sessions, d.id, activeAthlete.id);
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          className={`drill-row ${isSelected ? 'selected' : ''}`}
+                          onClick={() => {
+                            setSelectedDrillId(d.id);
+                            setRunError(null);
+                            if (live.phase === 'finished') runner.dismissFinished();
+                          }}
+                          disabled={isRunning}
+                        >
+                          <div className="drill-row-main">
+                            <div className="drill-row-title">
+                              <span>{d.name}</span>
+                              {d.isCustom && <span className="tag tag-accent">Custom</span>}
+                              {drillPb?.bestAvgMs && (
+                                <span className="tag mono">PB {drillPb.bestAvgMs}ms</span>
+                              )}
+                            </div>
+                            <div className="drill-row-sub">{d.subtitle}</div>
+                            <div className="drill-row-meta mono">
+                              <span>{MODE_LABELS[d.mode].label}</span>
+                              <span>•</span>
+                              <span>
+                                {d.endCondition === 'time'
+                                  ? `${d.durationSec}s`
+                                  : `${d.targetHits} hits`}
+                              </span>
+                              <span>•</span>
+                              <span>{d.minPods}+ pods</span>
+                            </div>
                           </div>
-                          <div className="drill-row-sub">{d.subtitle}</div>
-                          <div className="drill-row-meta mono">
-                            <span>{MODE_LABELS[d.mode].label}</span>
-                            <span>•</span>
-                            <span>
-                              {d.endCondition === 'time'
-                                ? `${d.durationSec}s`
-                                : `${d.targetHits} hits`}
-                            </span>
-                            <span>•</span>
-                            <span>{d.minPods}+ pods</span>
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
         )}
@@ -513,6 +742,7 @@ export function App() {
         {tab === 'history' && (
           <HistoryPanel
             sessions={sessions}
+            athletes={athletes}
             onDeleteSession={(id) => setSessions(deleteSession(id))}
           />
         )}

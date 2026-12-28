@@ -55,10 +55,19 @@ class AudioCueEngine {
     this.tone(880, 180, 'triangle', 0.18);
   }
 
-  hit(enabled: boolean): void {
+  arm(enabled: boolean): void {
     if (!enabled) return;
-    this.tone(740, 70, 'sine', 0.12);
-    this.tone(1040, 85, 'sine', 0.1, 45);
+    this.tone(440, 80, 'sine', 0.11);
+    this.tone(660, 120, 'sine', 0.11, 70);
+  }
+
+  hit(enabled: boolean, streak = 1): void {
+    if (!enabled) return;
+    // Gentle upward musical step on streaks (capped at +6 semitones so it stays crisp, never shrill)
+    const steps = Math.min(6, Math.floor(Math.max(0, streak - 1) / 3));
+    const ratio = Math.pow(2, steps / 12);
+    this.tone(Math.round(740 * ratio), 65, 'sine', 0.12);
+    this.tone(Math.round(1040 * ratio), 80, 'sine', 0.1, 42);
   }
 
   error(enabled: boolean): void {

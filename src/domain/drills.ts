@@ -63,6 +63,13 @@ export interface PerPodStats {
   fastestMs: number | null;
 }
 
+export type ArenaFormation = 'grid' | 'arc' | 'court' | 'line' | 'star';
+
+export interface AthleteProfile {
+  id: string;
+  name: string;
+}
+
 export interface SessionStats {
   totalHits: number;
   totalMisses: number;
@@ -72,6 +79,11 @@ export interface SessionStats {
   fastestMs: number | null;
   medianMs: number | null;
   stdDevMs: number | null;
+  firstHalfAvgMs: number | null;
+  secondHalfAvgMs: number | null;
+  fatigueDeltaMs: number | null;
+  leftAvgMs: number | null;
+  rightAvgMs: number | null;
   p1Hits: number;
   p2Hits: number;
   p1AvgMs: number | null;
@@ -85,6 +97,8 @@ export interface SessionRecord {
   drillId: string;
   drillName: string;
   mode: DrillMode;
+  athleteId: string;
+  athleteName: string;
   startedAt: number;
   finishedAt: number;
   podCount: number;
@@ -391,6 +405,37 @@ export function computeSessionStats(
   const p1Times = p1.map((h) => h.reactionMs).filter((x): x is number => x !== null && x > 0);
   const p2Times = p2.map((h) => h.reactionMs).filter((x): x is number => x !== null && x > 0);
 
+  // First-half vs second-half fatigue split (requires >= 4 timed hits)
+  let firstHalfAvgMs: number | null = null;
+  let secondHalfAvgMs: number | null = null;
+  let fatigueDeltaMs: number | null = null;
+  if (times.length >= 4) {
+    const split = Math.floor(times.length / 2);
+    const first = times.slice(0, split);
+    const second = times.slice(split);
+    firstHalfAvgMs = Math.round(first.reduce((a, b) => a + b, 0) / first.length);
+    secondHalfAvgMs = Math.round(second.reduce((a, b) => a + b, 0) / second.length);
+    fatigueDeltaMs = secondHalfAvgMs - firstHalfAvgMs;
+  }
+
+  // Left vs Right asymmetry: lower half of pod slots = Left, upper half = Right
+  const maxSlot = Math.max(2, ...hits.map((h) => h.podSlot));
+  const midSlot = maxSlot / 2;
+  const leftTimes = validHits
+    .filter((h) => h.podSlot <= midSlot && h.reactionMs !== null && h.reactionMs > 0)
+    .map((h) => h.reactionMs as number);
+  const rightTimes = validHits
+    .filter((h) => h.podSlot > midSlot && h.reactionMs !== null && h.reactionMs > 0)
+    .map((h) => h.reactionMs as number);
+  const leftAvgMs =
+    leftTimes.length > 0
+      ? Math.round(leftTimes.reduce((a, b) => a + b, 0) / leftTimes.length)
+      : null;
+  const rightAvgMs =
+    rightTimes.length > 0
+      ? Math.round(rightTimes.reduce((a, b) => a + b, 0) / rightTimes.length)
+      : null;
+
   const podMap = new Map<string, PerPodStats & { sumMs: number; timedCount: number }>();
   for (const h of hits) {
     let entry = podMap.get(h.podId);
@@ -440,6 +485,11 @@ export function computeSessionStats(
     fastestMs,
     medianMs,
     stdDevMs,
+    firstHalfAvgMs,
+    secondHalfAvgMs,
+    fatigueDeltaMs,
+    leftAvgMs,
+    rightAvgMs,
     p1Hits: p1.length,
     p2Hits: p2.length,
     p1AvgMs:

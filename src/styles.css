@@ -888,3 +888,274 @@ select:focus-visible {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Athlete Switcher */
+.athlete-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+}
+
+.athlete-icon {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.athlete-select {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.84rem;
+  font-weight: 600;
+  padding-right: 4px;
+  cursor: pointer;
+}
+
+.athlete-add-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.athlete-inline-input {
+  min-height: 36px;
+  width: 130px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  font-size: 0.84rem;
+}
+
+@media (max-width: 480px) {
+  .hide-xs {
+    display: none;
+  }
+}
+
+/* Spatial Pod Formations */
+.formation-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.formation-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.formation-pill {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.formation-pill.active {
+  border-color: var(--accent);
+  color: var(--text);
+  background: var(--surface-raised);
+}
+
+.pod-spatial-stage {
+  position: relative;
+  width: 100%;
+  min-height: 310px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border);
+  background: var(--bg);
+  overflow: visible;
+}
+
+.pod-spatial-stage.court-stage {
+  min-height: 410px;
+}
+
+.spatial-pod {
+  width: clamp(82px, 16vw, 108px);
+  height: clamp(82px, 16vw, 108px);
+  padding: 6px;
+}
+
+.spatial-pod.court-pod {
+  width: clamp(96px, 18vw, 130px);
+  height: clamp(96px, 18vw, 130px);
+}
+
+.stage-marker {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.pod-arena-grid.line-layout {
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+}
+
+/* Tactile Game-Feel Hit Pop */
+@keyframes hitPopRise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.92);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -14px) scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -32px) scale(1);
+  }
+}
+
+.hit-pop {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 10;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  animation: hitPopRise 660ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.hit-pop.tone-fast {
+  background: var(--success);
+  border-color: var(--success);
+  color: #07130b;
+}
+
+.hit-pop.tone-error {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #ffffff;
+}
+
+/* Court Display (3-Metre Readable View) */
+.train-layout.court-layout {
+  grid-template-columns: 1fr;
+}
+
+.court-cue {
+  font-size: clamp(1.3rem, 3vw, 1.85rem);
+}
+
+.court-clock {
+  font-size: clamp(2.4rem, 6vw, 3.8rem);
+}
+
+.court-metric {
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+}
+
+.pb-delta {
+  margin-top: 4px;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.pb-delta.pb-faster {
+  color: var(--success);
+}
+
+.pb-delta.pb-slower {
+  color: var(--warn);
+}
+
+.pb-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--success);
+  color: #06140a;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+/* Post-Session Oversized Scoreboard */
+.finish-scoreboard {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.finish-big-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.finish-big-num {
+  font-size: clamp(1.5rem, 3.5vw, 2.35rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  margin-top: 2px;
+}
+
+/* Coaching Insight Cells */
+.insight-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+@media (min-width: 640px) {
+  .insight-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.insight-cell {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.insight-note {
+  margin-top: 3px;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.insight-note.tone-good {
+  color: var(--success);
+}
+
+.insight-note.tone-warn {
+  color: var(--warn);
+}
+
+.insight-note.tone-neutral {
+  color: var(--text-muted);
+}
