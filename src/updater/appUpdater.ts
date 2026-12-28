@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 
-export const NATIVE_SHELL_VERSION = '1.2.0';
+export const NATIVE_SHELL_VERSION = '1.2.1';
 export const APP_BUILD_VERSION: string =
   (import.meta.env.VITE_APP_VERSION as string | undefined) || 'local-dev';
 
@@ -15,6 +15,7 @@ export interface RemoteUpdateManifest {
   nativeVersion: string;
   builtAt: string;
   bundleUrl: string;
+  checksum?: string;
   apkUrl: string;
   notes?: string;
 }
@@ -180,10 +181,20 @@ export async function checkAndStageUpdate(): Promise<UpdateStatus> {
     };
   }
 
+  if (!remote.checksum) {
+    return {
+      state: 'error',
+      activeVersion,
+      isOtaBundle,
+      message: 'Update manifest is missing its SHA-256 checksum. Please try again shortly.',
+    };
+  }
+
   try {
     const bundle = await CapacitorUpdater.download({
       url: remote.bundleUrl,
       version: remote.version,
+      checksum: remote.checksum,
     });
     return {
       state: 'ota-ready',
