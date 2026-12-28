@@ -39,7 +39,7 @@ jobs:
           cat > dist/update.json <<EOF
           {
             "version": "${APP_VER}",
-            "nativeVersion": "1.2.1",
+            "nativeVersion": "1.2.2",
             "builtAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
             "bundleUrl": "https://dayoodunlami.github.io/pulsepod/${BUNDLE_FILE}",
             "checksum": "${BUNDLE_SHA256}",

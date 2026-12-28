@@ -8,6 +8,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      injectRegister: null,
       includeAssets: ['icon.svg', 'maskable-icon.svg'],
       manifest: {
         name: 'PulsePod — Open Reflex Trainer',

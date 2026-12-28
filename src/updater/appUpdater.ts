@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 
-export const NATIVE_SHELL_VERSION = '1.2.1';
+export const NATIVE_SHELL_VERSION = '1.2.2';
 export const APP_BUILD_VERSION: string =
   (import.meta.env.VITE_APP_VERSION as string | undefined) || 'local-dev';
 
@@ -217,6 +217,18 @@ export async function applyStagedUpdate(bundleId: string): Promise<void> {
   if (!Capacitor.isNativePlatform()) {
     window.location.reload();
     return;
+  }
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+    }
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+  } catch {
+    // Ignore cleanup errors before swap
   }
   await CapacitorUpdater.set({ id: bundleId });
 }
