@@ -1,0 +1,883 @@
+import { POD_COLORS, type PodColorId } from '../ble/protocol';
+import type { PodManager } from '../ble/PodManager';
+import type { PodState, PodTapEvent } from '../ble/types';
+import {
+  computeSessionStats,
+  type DrillConfig,
+  type HitRecord,
+  type SessionRecord,
+} from '../domain/drills';
+import { audioCues } from './audio';
+
+export type RunnerPhase = 'idle' | 'countdown' | 'running' | 'resting' | 'finished';
+
+export interface ActiveCue {
+  podId: string;
+  colorId: PodColorId;
+  role: 'target' | 'distractor' | 'p1' | 'p2' | 'sequence';
+  litAtMs: number;
+  timeoutId?: ReturnType<typeof setTimeout>;
+}
+
+export interface LiveSessionState {
+  phase: RunnerPhase;
+  drill: DrillConfig | null;
+  countdownValue: number;
+  currentRound: number;
+  totalRounds: number;
+  elapsedMs: number;
+  remainingMs: number | null;
+  restRemainingSec: number;
+  cuePrompt: string;
+  cuePromptColor: PodColorId | null;
+  hits: HitRecord[];
+  hitCount: number;
+  missCount: number;
+  falseTapCount: number;
+  streak: number;
+  lastReactionMs: number | null;
+  p1Score: number;
+  p2Score: number;
+  survivalLives: number;
+  survivalWindowMs: number;
+  sequenceLength: number;
+  sequenceProgress: number;
+  watchingSequence: boolean;
+  finishedSession: SessionRecord | null;
+}
+
+function makeHitId(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function pickRandom<T>(arr: T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function randomBetween(min: number, max: number): number {
+  const lo = Math.max(0, Math.min(min, max));
+  const hi = Math.max(lo, max);
+  return Math.round(lo + Math.random() * (hi - lo));
+}
+
+export class DrillRunner {
+  private readonly manager: PodManager;
+  private listeners = new Set<(state: LiveSessionState) => void>();
+  private state: LiveSessionState = this.emptyState();
+
+  private activeCues = new Map<string, ActiveCue>();
+  private timers = new Set<ReturnType<typeof setTimeout>>();
+  private tickInterval: ReturnType<typeof setInterval> | null = null;
+  private unsubTap: (() => void) | null = null;
+
+  private sessionStartedAt = 0;
+  private roundStartedPerfMs = 0;
+  private roundElapsedOffsetMs = 0;
+  private lastLitPodId: string | null = null;
+  private homeBaseExpectHome = true;
+
+  // Mode-specific internal state
+  private memorySequence: string[] = [];
+  private memoryInputIdx = 0;
+  private memoryMaxCompleted = 0;
+  private memoryLocked = false;
+  private allOutRemaining = new Set<string>();
+  private survivalWindowMs = 1900;
+  private survivalLives = 3;
+
+  constructor(manager: PodManager) {
+    this.manager = manager;
+  }
+
+  getState(): LiveSessionState {
+    return { ...this.state };
+  }
+
+  subscribe(listener: (state: LiveSessionState) => void): () => void {
+    this.listeners.add(listener);
+    listener(this.getState());
+    return () => this.listeners.delete(listener);
+  }
+
+  async start(drill: DrillConfig): Promise<void> {
+    await this.stop(false);
+
+    const pods = this.manager.getPods();
+    if (pods.length < drill.minPods) {
+      throw new Error(
+        `"${drill.name}" needs at least ${drill.minPods} connected pod${drill.minPods > 1 ? 's' : ''} (currently ${pods.length}).`
+      );
+    }
+
+    this.sessionStartedAt = Date.now();
+    this.roundElapsedOffsetMs = 0;
+    this.lastLitPodId = null;
+    this.homeBaseExpectHome = true;
+    this.memorySequence = [];
+    this.memoryInputIdx = 0;
+    this.memoryMaxCompleted = 0;
+    this.memoryLocked = false;
+    this.allOutRemaining.clear();
+    this.survivalWindowMs = Math.max(450, drill.lightTimeoutMs);
+    this.survivalLives = 3;
+
+    this.state = {
+      ...this.emptyState(),
+      phase: 'countdown',
+      drill,
+      countdownValue: 3,
+      currentRound: 1,
+      totalRounds: Math.max(1, drill.rounds),
+      remainingMs: drill.endCondition === 'time' ? drill.durationSec * 1000 : null,
+      cuePrompt: 'GET READY',
+      survivalLives: this.survivalLives,
+      survivalWindowMs: this.survivalWindowMs,
+    };
+    this.emit();
+
+    await this.manager.turnOffAll();
+    this.unsubTap = this.manager.onTap((ev) => this.handleTap(ev));
+
+    this.runCountdown(3, () => this.beginRound());
+  }
+
+  async stop(saveIfHasData = false): Promise<void> {
+    const hadDrill = this.state.drill;
+    const hadHits = this.state.hits.length > 0;
+    const wasActive =
+      this.state.phase === 'running' ||
+      this.state.phase === 'resting' ||
+      this.state.phase === 'countdown';
+
+    this.clearAllTimers();
+    this.activeCues.clear();
+    if (this.unsubTap) {
+      this.unsubTap();
+      this.unsubTap = null;
+    }
+
+    await this.manager.turnOffAll().catch(() => {});
+
+    if (saveIfHasData && wasActive && hadDrill && hadHits) {
+      this.finalizeSession();
+      return;
+    }
+
+    this.state = this.emptyState();
+    this.emit();
+  }
+
+  dismissFinished(): void {
+    if (this.state.phase === 'finished') {
+      this.state = this.emptyState();
+      this.emit();
+    }
+  }
+
+  private runCountdown(seconds: number, onDone: () => void): void {
+    const drill = this.state.drill;
+    if (!drill) return;
+
+    let left = seconds;
+    this.state.countdownValue = left;
+    this.state.cuePrompt = `STARTING IN ${left}`;
+    audioCues.countdownTick(drill.soundEnabled);
+    this.emit();
+
+    const step = () => {
+      left--;
+      if (left <= 0) {
+        audioCues.goSignal(drill.soundEnabled);
+        onDone();
+        return;
+      }
+      this.state.countdownValue = left;
+      this.state.cuePrompt = `STARTING IN ${left}`;
+      audioCues.countdownTick(drill.soundEnabled);
+      this.emit();
+      this.schedule(step, 850);
+    };
+
+    this.schedule(step, 850);
+  }
+
+  private beginRound(): void {
+    const drill = this.state.drill;
+    if (!drill) return;
+
+    this.roundStartedPerfMs = performance.now();
+    this.state.phase = 'running';
+    this.state.cuePrompt = 'GO';
+    this.state.cuePromptColor = null;
+    this.emit();
+
+    if (this.tickInterval) clearInterval(this.tickInterval);
+    this.tickInterval = setInterval(() => this.onTick(), 50);
+
+    switch (drill.mode) {
+      case 'speed_reflex':
+        this.spawnSpeedReflexCues();
+        break;
+      case 'go_no_go':
+        this.spawnGoNoGoCue();
+        break;
+      case 'color_hunt':
+        this.spawnColorHuntWave();
+        break;
+      case 'home_base':
+        this.homeBaseExpectHome = true;
+        this.spawnHomeBaseCue();
+        break;
+      case 'memory_sequence':
+        this.memorySequence = [];
+        this.advanceMemorySequence();
+        break;
+      case 'versus_2p':
+        this.spawnVersusPlayerCue(1);
+        this.spawnVersusPlayerCue(2);
+        break;
+      case 'survival':
+        this.spawnSurvivalCue();
+        break;
+      case 'all_out':
+        this.spawnAllOutBoard();
+        break;
+    }
+  }
+
+  private onTick(): void {
+    const drill = this.state.drill;
+    if (!drill || this.state.phase !== 'running') return;
+
+    const roundElapsed = performance.now() - this.roundStartedPerfMs;
+    this.state.elapsedMs = this.roundElapsedOffsetMs + roundElapsed;
+
+    if (drill.endCondition === 'time' && drill.mode !== 'memory_sequence' && drill.mode !== 'survival' && drill.mode !== 'all_out') {
+      const rem = Math.max(0, drill.durationSec * 1000 - roundElapsed);
+      this.state.remainingMs = rem;
+      if (rem <= 0) {
+        this.completeRound();
+        return;
+      }
+    }
+    this.emit();
+  }
+
+  private completeRound(): void {
+    const drill = this.state.drill;
+    if (!drill) return;
+
+    this.clearAllTimers();
+    this.activeCues.clear();
+    void this.manager.turnOffAll();
+    this.roundElapsedOffsetMs = this.state.elapsedMs;
+
+    if (this.state.currentRound >= this.state.totalRounds) {
+      audioCues.finish(drill.soundEnabled);
+      this.finalizeSession();
+      return;
+    }
+
+    audioCues.roundEnd(drill.soundEnabled);
+    this.state.phase = 'resting';
+    this.state.restRemainingSec = Math.max(3, drill.restSec);
+    this.state.cuePrompt = `REST — ROUND ${this.state.currentRound + 1} NEXT`;
+    this.state.cuePromptColor = null;
+    this.emit();
+
+    const restTick = () => {
+      this.state.restRemainingSec--;
+      if (this.state.restRemainingSec <= 0) {
+        this.state.currentRound++;
+        this.state.phase = 'countdown';
+        this.runCountdown(3, () => this.beginRound());
+        return;
+      }
+      if (this.state.restRemainingSec <= 3) {
+        audioCues.countdownTick(drill.soundEnabled);
+      }
+      this.emit();
+      this.schedule(restTick, 1000);
+    };
+
+    this.schedule(restTick, 1000);
+  }
+
+  private finalizeSession(): void {
+    const drill = this.state.drill;
+    if (!drill) return;
+
+    this.clearAllTimers();
+    this.activeCues.clear();
+    if (this.unsubTap) {
+      this.unsubTap();
+      this.unsubTap = null;
+    }
+    void this.manager.turnOffAll();
+
+    const stats = computeSessionStats(this.state.hits, this.memoryMaxCompleted);
+    const session: SessionRecord = {
+      id: `sess-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      drillId: drill.id,
+      drillName: drill.name,
+      mode: drill.mode,
+      startedAt: this.sessionStartedAt,
+      finishedAt: Date.now(),
+      podCount: this.manager.getPods().length,
+      transportKind: this.manager.getTransportKind(),
+      hits: [...this.state.hits],
+      stats,
+    };
+
+    this.state.phase = 'finished';
+    this.state.cuePrompt = 'SESSION COMPLETE';
+    this.state.cuePromptColor = null;
+    this.state.finishedSession = session;
+    this.emit();
+  }
+
+  // ---------------- Mode spawners ----------------
+
+  private pickAvailablePod(avoidLast = true): PodState | null {
+    const pods = this.manager.getPods().filter((p) => p.connected && !this.activeCues.has(p.id));
+    if (pods.length === 0) return null;
+    if (avoidLast && pods.length > 1 && this.lastLitPodId) {
+      const filtered = pods.filter((p) => p.id !== this.lastLitPodId);
+      if (filtered.length > 0) return pickRandom(filtered);
+    }
+    return pickRandom(pods);
+  }
+
+  private lightPod(
+    pod: PodState,
+    colorId: PodColorId,
+    role: ActiveCue['role'],
+    autoOffOnTap: boolean,
+    timeoutMs?: number,
+    onTimeout?: () => void
+  ): void {
+    const existing = this.activeCues.get(pod.id);
+    if (existing?.timeoutId) clearTimeout(existing.timeoutId);
+
+    const cue: ActiveCue = {
+      podId: pod.id,
+      colorId,
+      role,
+      litAtMs: performance.now(),
+    };
+
+    if (timeoutMs && timeoutMs > 0 && onTimeout) {
+      cue.timeoutId = this.schedule(() => {
+        if (this.activeCues.get(pod.id) !== cue) return;
+        this.activeCues.delete(pod.id);
+        void this.manager.turnOff(pod.id);
+        onTimeout();
+      }, timeoutMs);
+    }
+
+    this.activeCues.set(pod.id, cue);
+    this.lastLitPodId = pod.id;
+    void this.manager.setColor(pod.id, POD_COLORS[colorId].rgb, colorId, autoOffOnTap);
+  }
+
+  private spawnSpeedReflexCues(): void {
+    const drill = this.state.drill;
+    if (!drill || this.state.phase !== 'running') return;
+
+    const desired = Math.min(
+      Math.max(1, drill.simultaneousLights),
+      this.manager.getPods().length
+    );
+
+    while (this.activeCues.size < desired) {
+      const pod = this.pickAvailablePod(true);
+      if (!pod) break;
+      const colorId: PodColorId = pickRandom(
+        drill.targetColors.length ? drill.targetColors : (['cyan'] as PodColorId[])
+      );
+      const useTimeout = drill.transition === 'hit_or_timeout' || drill.transition === 'fixed_tempo';
+      const autoOff = drill.transition !== 'fixed_tempo';
+
+      this.lightPod(
+        pod,
+        colorId,
+        'target',
+        autoOff,
+        useTimeout ? drill.lightTimeoutMs : undefined,
+        () => {
+          this.recordOutcome(pod, colorId, 'miss', null, false);
+          this.scheduleNext(() => this.spawnSpeedReflexCues());
+        }
+      );
+    }
+
+    this.state.cuePrompt = desired > 1 ? `TAP ${desired} ACTIVE PODS` : 'TAP THE LIT POD';
+    this.emit();
+  }
+
+  private spawnGoNoGoCue(): void {
+    const drill = this.state.drill;
+    if (!drill || this.state.phase !== 'running') return;
+
+    const pod = this.pickAvailablePod(true);
+    if (!pod) return;
+
+    const isDistractor = Math.random() < drill.distractorChance;
+    const colorId: PodColorId = isDistractor
+      ? drill.distractorColor
+      : pickRandom(drill.targetColors.length ? drill.targetColors : (['green'] as PodColorId[]));
+
+    this.state.cuePrompt = isDistractor
+      ? `HOLD! IGNORE ${POD_COLORS[colorId].name.toUpperCase()}`
+      : `TAP ${POD_COLORS[colorId].name.toUpperCase()}`;
+    this.state.cuePromptColor = colorId;
+    this.emit();
+
+    this.lightPod(
+      pod,
+      colorId,
+      isDistractor ? 'distractor' : 'target',
+      true,
+      drill.lightTimeoutMs,
+      () => {
+        if (!isDistractor) {
+          this.recordOutcome(pod, colorId, 'miss', null, false);
+        }
+        this.scheduleNext(() => this.spawnGoNoGoCue());
+      }
+    );
+  }
+
+  private spawnColorHuntWave(): void {
+    const drill = this.state.drill;
+    if (!drill || this.state.phase !== 'running') return;
+
+    const pods = this.manager.getPods().filter((p) => p.connected);
+    if (pods.length === 0) return;
+
+    this.clearActiveCuesOnly();
+    const palette: PodColorId[] =
+      drill.targetColors.length >= 2
+        ? [...drill.targetColors]
+        : ['cyan', 'green', 'red', 'amber', 'magenta', 'violet'];
+
+    // Shuffle palette and assign distinct colours
+    const shuffled = [...palette].sort(() => Math.random() - 0.5);
+    const chosenPods = pods.slice(0, Math.min(pods.length, shuffled.length));
+    const targetIdx = Math.floor(Math.random() * chosenPods.length);
+    const targetColor = shuffled[targetIdx];
+
+    this.state.cuePrompt = `FIND ${POD_COLORS[targetColor].name.toUpperCase()}`;
+    this.state.cuePromptColor = targetColor;
+    audioCues.speak(POD_COLORS[targetColor].name, drill.voiceEnabled);
+    this.emit();
+
+    chosenPods.forEach((pod, idx) => {
+      const c = shuffled[idx];
+      const isTarget = c === targetColor;
+      this.lightPod(
+        pod,
+        c,
+        isTarget ? 'target' : 'distractor',
+        isTarget,
+        isTarget && drill.transition !== 'hit' ? drill.lightTimeoutMs : undefined,
+        isTarget
+          ? () => {
+              this.clearActiveCuesOnly();
+              void this.manager.turnOffAll();
+              this.recordOutcome(pod, c, 'miss', null, false);
+              this.scheduleNext(() => this.spawnColorHuntWave());
+            }
+          : undefined
+      );
+    });
+  }
+
+  private spawnHomeBaseCue(): void {
+    const drill = this.state.drill;
+    if (!drill || this.state.phase !== 'running') return;
+
+    const pods = this.manager.getPods().filter((p) => p.connected);
+    if (pods.length < 2) return;
+
+    const homePod = pods[0];
+    const outerPods = pods.slice(1);
+    const pod = this.homeBaseExpectHome ? homePod : pickRandom(outerPods);
+    const homeColor = drill.targetColors[0] ?? 'cyan';
+    const outerColor = drill.targetColors[1] ?? 'amber';
+    const colorId = this.homeBaseExpectHome ? homeColor : outerColor;
+
+    this.state.cuePrompt = this.homeBaseExpectHome
+      ? `HOME BASE (${homePod.name.toUpperCase()})`
+      : `STRIKE OUTER POD`;
+    this.state.cuePromptColor = colorId;
+    this.emit();
+
+    this.lightPod(pod, colorId, 'target', true);
+  }
+
+  private advanceMemorySequence(): void {
+    const drill = this.state.drill;
+    if (!drill || this.state.phase !== 'running') return;
+
+    const pods = this.manager.getPods().filter((p) => p.connected);
+    if (pods.length === 0) return;
+
+    const nextPod = pickRandom(pods);
+    this.memorySequence.push(nextPod.id);
+    this.memoryInputIdx = 0;
+    this.memoryLocked = true;
+
+    this.state.sequenceLength = this.memorySequence.length;
+    this.state.sequenceProgress = 0;
+    this.state.watchingSequence = true;
+    this.state.cuePrompt = `WATCH PATTERN (${this.memorySequence.length})`;
+    this.state.cuePromptColor = drill.targetColors[0] ?? 'violet';
+    this.emit();
+
+    void this.manager.turnOffAll();
+    const colorId = drill.targetColors[0] ?? 'violet';
+    const flashMs = 460;
+    const gapMs = 240;
+
+    this.memorySequence.forEach((podId, idx) => {
+      this.schedule(() => {
+        if (this.state.phase !== 'running') return;
+        audioCues.countdownTick(drill.soundEnabled);
+        void this.manager.setColor(podId, POD_COLORS[colorId].rgb, colorId, false);
+        this.schedule(() => {
+          void this.manager.turnOff(podId);
+        }, flashMs);
+      }, 350 + idx * (flashMs + gapMs));
+    });
+
+    const totalWatchMs = 420 + this.memorySequence.length * (flashMs + gapMs);
+    this.schedule(() => {
+      if (this.state.phase !== 'running') return;
+      this.memoryLocked = false;
+      this.state.watchingSequence = false;
+      this.state.cuePrompt = `REPEAT PATTERN (0 / ${this.memorySequence.length})`;
+      this.emit();
+    }, totalWatchMs);
+  }
+
+  private spawnVersusPlayerCue(player: 1 | 2): void {
+    const drill = this.state.drill;
+    if (!drill || this.state.phase !== 'running') return;
+
+    const pod = this.pickAvailablePod(false);
+    if (!pod) return;
+
+    const colorId =
+      player === 1
+        ? drill.targetColors[0] ?? 'cyan'
+        : drill.player2Color ?? 'amber';
+
+    this.state.cuePrompt = `P1 (${POD_COLORS[drill.targetColors[0] ?? 'cyan'].name.toUpperCase()}) vs P2 (${POD_COLORS[drill.player2Color ?? 'amber'].name.toUpperCase()})`;
+    this.state.cuePromptColor = null;
+    this.emit();
+
+    this.lightPod(pod, colorId, player === 1 ? 'p1' : 'p2', true);
+  }
+
+  private spawnSurvivalCue(): void {
+    const drill = this.state.drill;
+    if (!drill || this.state.phase !== 'running') return;
+
+    const pod = this.pickAvailablePod(true);
+    if (!pod) return;
+
+    const colorId: PodColorId = pickRandom(
+      drill.targetColors.length ? drill.targetColors : (['green'] as PodColorId[])
+    );
+    this.state.survivalWindowMs = Math.round(this.survivalWindowMs);
+    this.state.cuePrompt = `SURVIVE — ${this.state.survivalWindowMs} ms WINDOW`;
+    this.state.cuePromptColor = colorId;
+    this.emit();
+
+    this.lightPod(pod, colorId, 'target', true, this.survivalWindowMs, () => {
+      this.recordOutcome(pod, colorId, 'miss', null, false);
+      this.survivalLives--;
+      this.state.survivalLives = this.survivalLives;
+      audioCues.error(drill.soundEnabled);
+      if (this.survivalLives <= 0) {
+        this.finalizeSession();
+        return;
+      }
+      this.emit();
+      this.scheduleNext(() => this.spawnSurvivalCue());
+    });
+  }
+
+  private spawnAllOutBoard(): void {
+    const drill = this.state.drill;
+    if (!drill || this.state.phase !== 'running') return;
+
+    const pods = this.manager.getPods().filter((p) => p.connected);
+    this.allOutRemaining.clear();
+    const colorId = drill.targetColors[0] ?? 'cyan';
+
+    for (const pod of pods) {
+      this.allOutRemaining.add(pod.id);
+      this.lightPod(pod, colorId, 'target', true);
+    }
+
+    this.state.cuePrompt = `CLEAR ALL ${pods.length} PODS`;
+    this.state.cuePromptColor = colorId;
+    this.emit();
+  }
+
+  // ---------------- Tap handler ----------------
+
+  private handleTap(ev: PodTapEvent): void {
+    const drill = this.state.drill;
+    if (!drill || this.state.phase !== 'running') return;
+
+    const pod = this.manager.getPods().find((p) => p.id === ev.podId);
+    if (!pod) return;
+
+    // Memory sequence mode handles taps across unlit pods
+    if (drill.mode === 'memory_sequence') {
+      if (this.memoryLocked) return;
+      const expectedPodId = this.memorySequence[this.memoryInputIdx];
+      const colorId = drill.targetColors[0] ?? 'violet';
+
+      // Brief confirmation flash on tapped pod
+      const flashColor = ev.podId === expectedPodId ? POD_COLORS.green.rgb : POD_COLORS.red.rgb;
+      void this.manager.setColor(ev.podId, flashColor, ev.podId === expectedPodId ? 'green' : 'red', false);
+      this.schedule(() => void this.manager.turnOff(ev.podId), 180);
+
+      if (ev.podId === expectedPodId) {
+        audioCues.hit(drill.soundEnabled);
+        this.memoryInputIdx++;
+        this.state.sequenceProgress = this.memoryInputIdx;
+        this.recordOutcome(pod, colorId, 'hit', null, false);
+
+        if (this.memoryInputIdx >= this.memorySequence.length) {
+          this.memoryMaxCompleted = Math.max(
+            this.memoryMaxCompleted,
+            this.memorySequence.length
+          );
+          if (this.memorySequence.length >= drill.targetHits) {
+            this.completeRound();
+            return;
+          }
+          this.schedule(() => this.advanceMemorySequence(), 480);
+        } else {
+          this.state.cuePrompt = `REPEAT PATTERN (${this.memoryInputIdx} / ${this.memorySequence.length})`;
+          this.emit();
+        }
+      } else {
+        audioCues.error(drill.soundEnabled);
+        this.recordOutcome(pod, 'red', 'false_tap', null, false);
+        this.finalizeSession();
+      }
+      return;
+    }
+
+    const cue = this.activeCues.get(ev.podId);
+    if (!cue) {
+      // Ignore stray taps on unlit pods
+      return;
+    }
+
+    const hwMs = ev.packet.reactionMs;
+    const hardwareTimed = hwMs > 0 && hwMs < 60000;
+    const reactionMs = hardwareTimed
+      ? hwMs
+      : Math.max(1, Math.round(ev.receivedAtMs - cue.litAtMs));
+
+    if (cue.role === 'distractor') {
+      if (cue.timeoutId) clearTimeout(cue.timeoutId);
+      this.activeCues.delete(ev.podId);
+      void this.manager.turnOff(ev.podId);
+      audioCues.error(drill.soundEnabled);
+      this.recordOutcome(pod, cue.colorId, 'false_tap', reactionMs, hardwareTimed);
+
+      if (drill.mode === 'color_hunt') {
+        this.clearActiveCuesOnly();
+        void this.manager.turnOffAll();
+        this.scheduleNext(() => this.spawnColorHuntWave());
+      } else if (drill.mode === 'go_no_go') {
+        this.scheduleNext(() => this.spawnGoNoGoCue());
+      }
+      return;
+    }
+
+    // Valid target hit!
+    if (cue.timeoutId) clearTimeout(cue.timeoutId);
+    this.activeCues.delete(ev.podId);
+    if (ev.packet.mode !== 'lit_auto_off') {
+      void this.manager.turnOff(ev.podId);
+    }
+
+    const player: 1 | 2 | undefined =
+      cue.role === 'p1' ? 1 : cue.role === 'p2' ? 2 : undefined;
+
+    audioCues.hit(drill.soundEnabled);
+    this.recordOutcome(pod, cue.colorId, 'hit', reactionMs, hardwareTimed, player);
+
+    // Check hit-count end condition
+    if (
+      drill.endCondition === 'hits' &&
+      drill.mode !== 'all_out' &&
+      drill.mode !== 'survival' &&
+      this.state.hitCount >= drill.targetHits * this.state.currentRound
+    ) {
+      this.completeRound();
+      return;
+    }
+
+    switch (drill.mode) {
+      case 'speed_reflex':
+        this.scheduleNext(() => this.spawnSpeedReflexCues());
+        break;
+      case 'go_no_go':
+        this.scheduleNext(() => this.spawnGoNoGoCue());
+        break;
+      case 'color_hunt':
+        this.clearActiveCuesOnly();
+        void this.manager.turnOffAll();
+        this.scheduleNext(() => this.spawnColorHuntWave());
+        break;
+      case 'home_base':
+        this.homeBaseExpectHome = !this.homeBaseExpectHome;
+        this.scheduleNext(() => this.spawnHomeBaseCue());
+        break;
+      case 'versus_2p':
+        if (player === 1) this.scheduleNext(() => this.spawnVersusPlayerCue(1));
+        if (player === 2) this.scheduleNext(() => this.spawnVersusPlayerCue(2));
+        break;
+      case 'survival':
+        this.survivalWindowMs = Math.max(320, Math.round(this.survivalWindowMs * 0.93));
+        this.state.survivalWindowMs = this.survivalWindowMs;
+        this.scheduleNext(() => this.spawnSurvivalCue());
+        break;
+      case 'all_out':
+        this.allOutRemaining.delete(ev.podId);
+        if (this.allOutRemaining.size === 0) {
+          this.completeRound();
+        } else {
+          this.state.cuePrompt = `${this.allOutRemaining.size} POD${this.allOutRemaining.size > 1 ? 'S' : ''} LEFT`;
+          this.emit();
+        }
+        break;
+    }
+  }
+
+  private recordOutcome(
+    pod: PodState,
+    colorId: PodColorId,
+    outcome: HitRecord['outcome'],
+    reactionMs: number | null,
+    hardwareTimed: boolean,
+    player?: 1 | 2
+  ): void {
+    const rec: HitRecord = {
+      id: makeHitId(),
+      round: this.state.currentRound,
+      podId: pod.id,
+      podSlot: pod.slot,
+      podName: pod.name,
+      colorId,
+      outcome,
+      reactionMs,
+      hardwareTimed,
+      player,
+      atElapsedMs: Math.round(this.state.elapsedMs),
+    };
+
+    this.state.hits = [...this.state.hits, rec];
+    if (outcome === 'hit') {
+      this.state.hitCount++;
+      this.state.streak++;
+      if (reactionMs !== null) {
+        this.state.lastReactionMs = reactionMs;
+      }
+      if (player === 1) this.state.p1Score++;
+      if (player === 2) this.state.p2Score++;
+    } else if (outcome === 'miss') {
+      this.state.missCount++;
+      this.state.streak = 0;
+    } else {
+      this.state.falseTapCount++;
+      this.state.streak = 0;
+    }
+    this.emit();
+  }
+
+  private scheduleNext(fn: () => void): void {
+    const drill = this.state.drill;
+    if (!drill || this.state.phase !== 'running') return;
+    const delay = randomBetween(drill.delayMinMs, drill.delayMaxMs);
+    this.schedule(() => {
+      if (this.state.phase === 'running') fn();
+    }, delay);
+  }
+
+  private schedule(fn: () => void, ms: number): ReturnType<typeof setTimeout> {
+    const id = setTimeout(() => {
+      this.timers.delete(id);
+      fn();
+    }, ms);
+    this.timers.add(id);
+    return id;
+  }
+
+  private clearActiveCuesOnly(): void {
+    for (const cue of this.activeCues.values()) {
+      if (cue.timeoutId) {
+        clearTimeout(cue.timeoutId);
+        this.timers.delete(cue.timeoutId);
+      }
+    }
+    this.activeCues.clear();
+  }
+
+  private clearAllTimers(): void {
+    if (this.tickInterval) {
+      clearInterval(this.tickInterval);
+      this.tickInterval = null;
+    }
+    for (const id of this.timers) {
+      clearTimeout(id);
+    }
+    this.timers.clear();
+  }
+
+  private emptyState(): LiveSessionState {
+    return {
+      phase: 'idle',
+      drill: null,
+      countdownValue: 3,
+      currentRound: 1,
+      totalRounds: 1,
+      elapsedMs: 0,
+      remainingMs: null,
+      restRemainingSec: 0,
+      cuePrompt: 'SELECT A DRILL TO BEGIN',
+      cuePromptColor: null,
+      hits: [],
+      hitCount: 0,
+      missCount: 0,
+      falseTapCount: 0,
+      streak: 0,
+      lastReactionMs: null,
+      p1Score: 0,
+      p2Score: 0,
+      survivalLives: 3,
+      survivalWindowMs: 1900,
+      sequenceLength: 0,
+      sequenceProgress: 0,
+      watchingSequence: false,
+      finishedSession: null,
+    };
+  }
+
+  private emit(): void {
+    const snapshot = this.getState();
+    for (const listener of this.listeners) {
+      listener(snapshot);
+    }
+  }
+}
