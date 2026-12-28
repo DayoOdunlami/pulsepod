@@ -88,6 +88,14 @@ class AudioCueEngine {
     this.tone(1046, 240, 'triangle', 0.16, 220);
   }
 
+  sonarPing(enabled: boolean, proximityPct: number): void {
+    if (!enabled) return;
+    const clamped = Math.max(0, Math.min(100, proximityPct));
+    const freq = Math.round(330 + (clamped / 100) * 620);
+    const dur = Math.round(110 - (clamped / 100) * 45);
+    this.tone(freq, dur, 'sine', 0.12);
+  }
+
   speak(text: string, enabled: boolean): void {
     if (!enabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {

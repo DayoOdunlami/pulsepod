@@ -188,12 +188,21 @@ export class PodManager {
     await this.activeTransport.identifyPod(podId);
   }
 
+  async readRssi(podId: string): Promise<number | null> {
+    if (!this.activeTransport.readRssi) return null;
+    return this.activeTransport.readRssi(podId);
+  }
+
   simulateTap(podId: string): void {
     this.activeTransport.simulateTap?.(podId);
   }
 
   setVirtualPodCount(count: number): void {
     this.virtualTransport.setVirtualPodCount(count);
+  }
+
+  setVirtualPodRssi(podId: string, rssi: number): void {
+    this.virtualTransport.setVirtualPodRssi(podId, rssi);
   }
 
   onPodsChanged(listener: (pods: PodState[]) => void): () => void {

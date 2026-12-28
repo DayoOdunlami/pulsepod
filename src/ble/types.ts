@@ -60,10 +60,14 @@ export interface PodTransport {
   turnOff(podId: string): Promise<void>;
   turnOffAll(): Promise<void>;
   identifyPod(podId: string): Promise<void>;
+  /** Read live BLE RSSI signal strength (dBm) for a connected pod when supported */
+  readRssi?(podId: string): Promise<number | null>;
   /** Virtual simulator only: trigger a tap on a simulated pod */
   simulateTap?(podId: string): void;
   /** Virtual simulator only: configure how many virtual pods are attached */
   setVirtualPodCount?(count: number): void;
+  /** Virtual simulator only: set simulated RSSI (dBm) for testing Hotter/Colder & Find Pod */
+  setVirtualPodRssi?(podId: string, rssi: number): void;
   onTap(listener: (event: PodTapEvent) => void): () => void;
   onPodsChanged(listener: (pods: PodState[]) => void): () => void;
   onLog(listener: (entry: DiagnosticLogEntry) => void): () => void;

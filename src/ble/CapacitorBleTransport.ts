@@ -329,6 +329,21 @@ export class CapacitorBleTransport implements PodTransport {
     await this.turnOff(podId);
   }
 
+  async readRssi(podId: string): Promise<number | null> {
+    const record = this.pods.get(podId);
+    if (!record) return null;
+    try {
+      const value = await BleClient.readRssi(podId);
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        record.state.rssi = value;
+        return value;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
   onTap(listener: (event: PodTapEvent) => void): () => void {
     this.tapListeners.add(listener);
     return () => this.tapListeners.delete(listener);

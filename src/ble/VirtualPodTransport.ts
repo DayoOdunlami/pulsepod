@@ -181,6 +181,21 @@ export class VirtualPodTransport implements PodTransport {
     }
   }
 
+  async readRssi(podId: string): Promise<number | null> {
+    const pod = this.pods.get(podId);
+    if (!pod || !pod.connected) return null;
+    const base = pod.rssi ?? -74;
+    const jitter = (Math.random() - 0.5) * 3.6;
+    return Math.round(Math.max(-98, Math.min(-36, base + jitter)));
+  }
+
+  setVirtualPodRssi(podId: string, rssi: number): void {
+    const pod = this.pods.get(podId);
+    if (!pod) return;
+    pod.rssi = Math.round(Math.max(-96, Math.min(-38, rssi)));
+    this.emitPods();
+  }
+
   simulateTap(podId: string): void {
     const pod = this.pods.get(podId);
     if (!pod || !pod.connected) return;

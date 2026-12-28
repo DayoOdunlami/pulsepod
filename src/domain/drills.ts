@@ -13,7 +13,8 @@ export type DrillMode =
   | 'all_out'
   | 'quiz_buzzer'
   | 'hot_potato'
-  | 'tug_of_war';
+  | 'tug_of_war'
+  | 'hot_cold_radar';
 
 export type TransitionMode = 'hit' | 'hit_or_timeout' | 'fixed_tempo';
 export type EndCondition = 'time' | 'hits';
@@ -116,6 +117,7 @@ export interface SessionRecord {
 export function getDrillWorld(drill: Pick<DrillConfig, 'world' | 'mode'>): DrillWorld {
   if (drill.world) return drill.world;
   if (
+    drill.mode === 'hot_cold_radar' ||
     drill.mode === 'quiz_buzzer' ||
     drill.mode === 'hot_potato' ||
     drill.mode === 'tug_of_war' ||
@@ -153,6 +155,11 @@ export const MODE_LABELS: Record<DrillMode, { label: string; summary: string; wo
     label: 'Survival',
     summary: 'Progressive overload: window shrinks 7% every hit. 3 strikes out.',
     world: 'train',
+  },
+  hot_cold_radar: {
+    label: 'Hotter & Colder',
+    summary: 'Hide pods with lights off. Follow the live Bluetooth radar & sonar ping to find and smack each one!',
+    world: 'play',
   },
   quiz_buzzer: {
     label: 'Quiz Buzzers',
@@ -377,6 +384,31 @@ export const PRESET_DRILLS: DrillConfig[] = [
     targetHits: 18,
     rounds: 3,
     restSec: 8,
+    soundEnabled: true,
+    voiceEnabled: false,
+  },
+  {
+    id: 'preset-hot-cold-radar',
+    name: 'Hotter & Colder Radar',
+    subtitle: 'Hide pods around the room — follow the Bluetooth sonar signal to find and smack each one',
+    world: 'play',
+    mode: 'hot_cold_radar',
+    isCustom: false,
+    minPods: 1,
+    targetColors: ['cyan', 'amber', 'red'],
+    distractorColor: 'blue',
+    distractorChance: 0,
+    player2Color: 'amber',
+    simultaneousLights: 1,
+    transition: 'hit',
+    lightTimeoutMs: 60000,
+    delayMinMs: 0,
+    delayMaxMs: 0,
+    endCondition: 'hits',
+    durationSec: 300,
+    targetHits: 6,
+    rounds: 1,
+    restSec: 5,
     soundEnabled: true,
     voiceEnabled: false,
   },

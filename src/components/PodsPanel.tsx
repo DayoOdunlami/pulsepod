@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   Activity,
   Bluetooth,
+  ChevronDown,
+  ChevronUp,
   Cpu,
+  Gauge,
   Lightbulb,
   PowerOff,
-  Smartphone,
+  Radio,
   Sun,
   Trash2,
   Zap,
@@ -13,9 +17,10 @@ import {
 import { POD_COLORS } from '../ble/protocol';
 import type { PodManager } from '../ble/PodManager';
 import type { DiagnosticLogEntry, PodState, TransportKind } from '../ble/types';
+import type { UpdateStatus } from '../updater/appUpdater';
+import { FindPodSheet } from './FindPodSheet';
 import { SensitivityProbeCard } from './SensitivityProbeCard';
 import { UpdateCard } from './UpdateCard';
-import type { UpdateStatus } from '../updater/appUpdater';
 
 interface PodsPanelProps {
   manager: PodManager;
@@ -30,9 +35,9 @@ interface PodsPanelProps {
 }
 
 const BRIGHTNESS_PRESETS = [
-  { label: 'Night (35%)', value: 0.35 },
-  { label: 'Indoor (70%)', value: 0.7 },
-  { label: 'Sun (100%)', value: 1.0 },
+  { label: 'Night 35%', value: 0.35 },
+  { label: 'Indoor 70%', value: 0.7 },
+  { label: 'Sun 100%', value: 1.0 },
 ];
 
 export function PodsPanel({
@@ -46,11 +51,16 @@ export function PodsPanel({
   onReloadPwa,
   onResetBuiltIn,
 }: PodsPanelProps) {
+  const isNative = Capacitor.isNativePlatform();
+  const hardwareTransport: TransportKind = isNative ? 'capacitor' : 'web-bluetooth';
+
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [manualHex, setManualHex] = useState('');
   const [acceptAll, setAcceptAll] = useState(false);
+  const [showProbe, setShowProbe] = useState(false);
   const [showDiag, setShowDiag] = useState(false);
+  const [findingPodId, setFindingPodId] = useState<string | null>(null);
   const [brightness, setBrightness] = useState<number>(() => manager.getBrightness());
 
   useEffect(() => {
@@ -59,6 +69,7 @@ export function PodsPanel({
 
   const caps = manager.getAllCapabilities();
   const activeCap = caps[transportKind];
+  const findingPod = pods.find((p) => p.id === findingPodId) ?? null;
 
   const handleConnect = async () => {
     setError(null);
@@ -81,388 +92,378 @@ export function PodsPanel({
     }
   };
 
+  const isHardwareMode = transportKind !== 'virtual';
+
   return (
-    <div>
-      <div className="page-header">
+    <div className="hub-stack">
+      <div className="home-hero-head">
         <div>
-          <h1 className="page-title">Pods & Bluetooth</h1>
-          <p className="page-subtitle">
-            Connect physical BlazePods directly via Native BLE (iOS/Android app) or Web
-            Bluetooth (Chrome/Bluefy), or switch to the Virtual Simulator anytime.
+          <h1 className="home-title">Pods</h1>
+          <p className="home-subtitle">
+            {isHardwareMode
+              ? 'Pair physical BlazePods, check signal strength, or adjust LED brightness.'
+              : 'Practising with virtual pods — switch to Real Pods anytime.'}
           </p>
         </div>
+        {pods.length > 0 && (
+          <button
+            type="button"
+            className="btn btn-danger btn-sm"
+            onClick={() => void manager.turnOffAll()}
+          >
+            <PowerOff size={16} />
+            All Off
+          </button>
+        )}
+      </div>
+
+      {/* Clean 2-Way Platform-Aware Mode Pill (never shows Web BLE in Android app or Native in browser!) */}
+      <div className="mode-pill-switch" role="tablist" aria-label="Pod source">
         <button
           type="button"
-          className="btn btn-danger"
-          onClick={() => void manager.turnOffAll()}
-          disabled={pods.length === 0}
+          role="tab"
+          aria-selected={isHardwareMode}
+          className={`mode-pill-option ${isHardwareMode ? 'active' : ''}`}
+          onClick={() => {
+            setError(null);
+            void manager.setTransportKind(hardwareTransport);
+          }}
         >
-          <PowerOff size={18} />
-          All Pods Off
+          <Bluetooth size={16} />
+          {isNative ? 'Real BlazePods' : 'Web Bluetooth'}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={!isHardwareMode}
+          className={`mode-pill-option ${!isHardwareMode ? 'active' : ''}`}
+          onClick={() => {
+            setError(null);
+            void manager.setTransportKind('virtual');
+          }}
+        >
+          <Cpu size={16} />
+          Virtual Simulator
         </button>
       </div>
 
-      {/* Transport Mode Switcher */}
-      <div className="panel">
-        <div className="field">
-          <label>Connection Engine</label>
-          <div className="segmented" role="tablist" aria-label="BLE transport engine">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={transportKind === 'virtual'}
-              className={`segmented-btn ${transportKind === 'virtual' ? 'active' : ''}`}
-              onClick={() => {
-                setError(null);
-                void manager.setTransportKind('virtual');
-              }}
-            >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <Cpu size={15} />
-                Simulator
-              </span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={transportKind === 'web-bluetooth'}
-              className={`segmented-btn ${transportKind === 'web-bluetooth' ? 'active' : ''}`}
-              onClick={() => {
-                setError(null);
-                void manager.setTransportKind('web-bluetooth');
-              }}
-            >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <Bluetooth size={15} />
-                Web BLE
-              </span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={transportKind === 'capacitor'}
-              className={`segmented-btn ${transportKind === 'capacitor' ? 'active' : ''}`}
-              onClick={() => {
-                setError(null);
-                void manager.setTransportKind('capacitor');
-              }}
-            >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <Smartphone size={15} />
-                Native App
-              </span>
-            </button>
+      {/* Primary Connection Surface */}
+      <section className="surface-card">
+        {!activeCap.supported && (
+          <div className="notice notice-warn" style={{ marginBottom: 14 }}>
+            <div>{activeCap.reason}</div>
           </div>
-        </div>
-
-        <div
-          className={`notice ${
-            !activeCap.supported
-              ? 'notice-warn'
-              : activeCap.canReadAdvertisements
-                ? 'notice-success'
-                : 'notice-warn'
-          }`}
-          style={{ marginTop: 14 }}
-        >
-          <div>
-            <strong>
-              {transportKind === 'virtual'
-                ? 'Virtual Pod Simulator Active'
-                : transportKind === 'web-bluetooth'
-                  ? 'Web Bluetooth (Browser / PWA)'
-                  : 'Native iOS / Android BLE (Capacitor)'}
-            </strong>
-            <div style={{ marginTop: 2 }}>{activeCap.reason}</div>
-          </div>
-        </div>
+        )}
 
         {error && (
-          <div className="notice notice-error" style={{ marginTop: 12 }}>
+          <div className="notice notice-error" style={{ marginBottom: 14 }}>
             <div>
               <strong>Connection failed:</strong> {error}
             </div>
           </div>
         )}
 
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            gap: 10,
-            marginTop: 16,
-          }}
-        >
-          {transportKind === 'virtual' ? (
-            <>
-              <label htmlFor="sim-count" style={{ fontWeight: 600, fontSize: '0.9rem' }}>
-                Virtual Pods:
-              </label>
+        {transportKind === 'virtual' ? (
+          <div>
+            <div className="setup-option-label">Simulated Pod Count</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
               {[2, 4, 6, 8, 12].map((count) => (
                 <button
                   key={count}
                   type="button"
-                  className={`btn btn-sm ${pods.length === count ? 'btn-primary' : ''}`}
+                  className={`formation-pill ${pods.length === count ? 'active' : ''}`}
+                  style={{ minHeight: 40, padding: '0 14px' }}
                   onClick={() => manager.setVirtualPodCount(count)}
                 >
                   {count} Pods
                 </button>
               ))}
-            </>
-          ) : (
-            <>
+            </div>
+          </div>
+        ) : (
+          <div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
               <button
                 type="button"
                 className="btn btn-primary"
+                style={{ flex: 1, minWidth: 200 }}
                 onClick={handleConnect}
                 disabled={connecting || !activeCap.supported}
               >
                 <Bluetooth size={18} />
                 {connecting ? 'Scanning & Unlocking…' : 'Connect Next BlazePod'}
               </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={handleFlashAll}
-                disabled={pods.length === 0}
-              >
-                <Zap size={16} />
-                Test Tap-to-Off
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => void manager.disconnectAll()}
-                disabled={pods.length === 0}
-              >
-                Disconnect All
-              </button>
-            </>
-          )}
-        </div>
-
-        {/* Pod LED Brightness Selector */}
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            gap: 8,
-            marginTop: 16,
-            paddingTop: 14,
-            borderTop: '1px solid var(--border)',
-          }}
-        >
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              fontWeight: 600,
-              fontSize: '0.88rem',
-            }}
-          >
-            <Sun size={16} />
-            Pod Brightness:
-          </span>
-          {BRIGHTNESS_PRESETS.map((preset) => (
-            <button
-              key={preset.label}
-              type="button"
-              className={`btn btn-sm ${Math.abs(brightness - preset.value) < 0.05 ? 'btn-primary' : ''}`}
-              onClick={() => manager.setBrightness(preset.value)}
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
-
-        {transportKind !== 'virtual' && (
-          <p className="hint-text" style={{ marginTop: 12, marginBottom: 0 }}>
-            Before pairing: force-close the official BlazePod app, lift your pods off the charger,
-            and tap each pod once to wake it. Pods connect one by one; first connected becomes Pod 1.
-          </p>
+              {pods.length > 0 && (
+                <>
+                  <button type="button" className="btn" onClick={handleFlashAll}>
+                    <Zap size={16} />
+                    Test Tap
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => void manager.disconnectAll()}
+                  >
+                    Disconnect All
+                  </button>
+                </>
+              )}
+            </div>
+            <p className="hint-text" style={{ marginTop: 10, marginBottom: 0 }}>
+              Close the official BlazePod app first, lift pods off the charger, and tap each pod
+              once to wake it.
+            </p>
+          </div>
         )}
-      </div>
 
-      {/* Guided Auto Touch-Sensitivity Check */}
-      <SensitivityProbeCard manager={manager} pods={pods} />
+        {/* LED Brightness Row */}
+        <div className="pods-brightness-row">
+          <span className="pods-brightness-label">
+            <Sun size={16} />
+            LED Brightness
+          </span>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {BRIGHTNESS_PRESETS.map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                className={`formation-pill ${
+                  Math.abs(brightness - preset.value) < 0.05 ? 'active' : ''
+                }`}
+                onClick={() => manager.setBrightness(preset.value)}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
 
       {/* Connected Pods List */}
-      <h2 className="section-heading">Connected Pods ({pods.length})</h2>
-      {pods.length === 0 ? (
-        <div className="panel">
-          <p className="hint-text" style={{ margin: 0 }}>
-            No pods connected in this mode yet. Click <strong>Connect Next BlazePod</strong> above,
-            or switch to <strong>Simulator</strong> to test drills immediately.
-          </p>
+      <section>
+        <div className="section-label-row">
+          <h2 className="section-heading" style={{ margin: 0 }}>
+            Connected Pods ({pods.length})
+          </h2>
         </div>
-      ) : (
-        <div className="pod-list">
-          {pods.map((pod) => (
-            <div key={pod.id} className="pod-list-row">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                <span className="tag mono">#{pod.slot}</span>
-                <input
-                  className="pod-name-input"
-                  value={pod.name}
-                  aria-label={`Name for pod ${pod.slot}`}
-                  onChange={(e) => manager.renamePod(pod.id, e.target.value)}
-                />
-                <span className="hint-text mono">
-                  {pod.battery !== null ? `${pod.battery}% bat` : 'bat n/a'}
-                  {pod.rssi !== null ? ` • ${pod.rssi} dBm` : ''}
-                  {pod.authenticated ? ' • unlocked' : ''}
-                </span>
-              </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => void manager.identifyPod(pod.id)}
-                >
-                  <Lightbulb size={15} />
-                  Identify
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => void manager.disconnectPod(pod.id)}
-                  aria-label={`Disconnect ${pod.name}`}
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
 
-      {/* Hardware BLE Diagnostics */}
-      <div className="panel" style={{ marginTop: 20 }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Activity size={18} />
-            <strong>BLE Protocol Diagnostics & Manual Fallback</strong>
+        {pods.length === 0 ? (
+          <div className="surface-card">
+            <p className="hint-text" style={{ margin: 0 }}>
+              No pods connected yet. Tap <strong>Connect Next BlazePod</strong> above, or switch to{' '}
+              <strong>Virtual Simulator</strong> to try drills and games right away.
+            </p>
           </div>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => setShowDiag((v) => !v)}
-          >
-            {showDiag ? 'Hide' : 'Open Lab'}
-          </button>
+        ) : (
+          <div className="pod-list">
+            {pods.map((pod) => (
+              <div key={pod.id} className="pod-list-row">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: 1, minWidth: 160 }}>
+                  <span className="tag mono">0{pod.slot}</span>
+                  <input
+                    className="pod-name-input"
+                    value={pod.name}
+                    aria-label={`Name for pod ${pod.slot}`}
+                    onChange={(e) => manager.renamePod(pod.id, e.target.value)}
+                  />
+                  <span className="hint-text mono" style={{ fontSize: '0.78rem' }}>
+                    {pod.battery !== null ? `${pod.battery}%` : '—'}
+                    {pod.rssi !== null ? ` · ${pod.rssi} dBm` : ''}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setFindingPodId(pod.id)}
+                    title={`Find ${pod.name} using live Bluetooth signal radar`}
+                  >
+                    <Radio size={15} />
+                    Find
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => void manager.identifyPod(pod.id)}
+                    title={`Flash ${pod.name}`}
+                  >
+                    <Lightbulb size={15} />
+                    Flash
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => void manager.disconnectPod(pod.id)}
+                    aria-label={`Disconnect ${pod.name}`}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Calm Collapsible Hardware Tools & Updates */}
+      <section>
+        <div className="section-label-row">
+          <h2 className="section-heading" style={{ margin: 0 }}>
+            Hardware Tools &amp; Updates
+          </h2>
         </div>
 
-        {showDiag && (
-          <div style={{ marginTop: 16 }}>
-            <div className="form-grid form-grid-2">
-              <div className="field">
-                <label htmlFor="manual-hex">
-                  Manual Manufacturer Data Hex (Optional Fallback)
-                </label>
-                <input
-                  id="manual-hex"
-                  className="input mono"
-                  value={manualHex}
-                  onChange={(e) => setManualHex(e.target.value)}
-                  placeholder="e.g. D7-09-5A-01-DE-AD-BE-EF"
-                  spellCheck={false}
-                />
-                <span className="field-help">
-                  Only needed if your browser blocks watchAdvertisements(). Grab 0x09D7 hex in nRF
-                  Connect and paste here before clicking Connect.
-                </span>
-              </div>
-
-              <div className="field" style={{ justifyContent: 'center' }}>
-                <label className="toggle-row">
-                  <span>
-                    <strong>Show All BLE Devices in Picker</strong>
-                    <span className="field-help" style={{ display: 'block' }}>
-                      Disable name/company filter if a pod advertises differently
-                    </span>
+        <div className="disclosure-stack">
+          {/* Touch Sensitivity Auto-Check */}
+          <div className="disclosure-card">
+            <button
+              type="button"
+              className="disclosure-trigger"
+              onClick={() => setShowProbe((v) => !v)}
+              aria-expanded={showProbe}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                <Gauge size={18} />
+                <span>
+                  <strong>Auto Touch-Sensitivity Check</strong>
+                  <span className="hint-text" style={{ display: 'block', fontSize: '0.8rem' }}>
+                    10s guided test to check if your pods report tap force
                   </span>
-                  <input
-                    type="checkbox"
-                    checked={acceptAll}
-                    onChange={(e) => setAcceptAll(e.target.checked)}
-                  />
-                </label>
+                </span>
+              </span>
+              {showProbe ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+            </button>
+            {showProbe && (
+              <div className="disclosure-body">
+                <SensitivityProbeCard manager={manager} pods={pods} />
               </div>
-            </div>
+            )}
+          </div>
 
-            {pods.length > 0 && (
-              <div style={{ marginTop: 14 }}>
-                <div className="metric-label" style={{ marginBottom: 6 }}>
-                  Active Unlock Handshakes
-                </div>
-                <div className="diag-log" style={{ maxHeight: 120 }}>
-                  {pods.map((p) => (
-                    <div key={p.id} className="diag-line">
-                      <span>{p.name}</span>
-                      <span>MFR: {p.manufacturerHex ?? 'n/a'}</span>
-                      <span className="diag-tx">AUTH: {p.authHex ?? 'n/a'}</span>
+          {/* BLE Diagnostics */}
+          <div className="disclosure-card">
+            <button
+              type="button"
+              className="disclosure-trigger"
+              onClick={() => setShowDiag((v) => !v)}
+              aria-expanded={showDiag}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                <Activity size={18} />
+                <span>
+                  <strong>BLE Protocol Diagnostics</strong>
+                  <span className="hint-text" style={{ display: 'block', fontSize: '0.8rem' }}>
+                    Raw unlock handshakes, packet log &amp; manual hex fallback
+                  </span>
+                </span>
+              </span>
+              {showDiag ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+            </button>
+            {showDiag && (
+              <div className="disclosure-body">
+                {!isNative && (
+                  <div className="form-grid form-grid-2" style={{ marginBottom: 14 }}>
+                    <div className="field">
+                      <label htmlFor="manual-hex">Manual Manufacturer Data Hex (Fallback)</label>
+                      <input
+                        id="manual-hex"
+                        className="input mono"
+                        value={manualHex}
+                        onChange={(e) => setManualHex(e.target.value)}
+                        placeholder="e.g. D7-09-5A-01-DE-AD-BE-EF"
+                        spellCheck={false}
+                      />
                     </div>
-                  ))}
+                    <div className="field" style={{ justifyContent: 'center' }}>
+                      <label className="toggle-row">
+                        <span>
+                          <strong>Show All BLE Devices</strong>
+                          <span className="field-help" style={{ display: 'block' }}>
+                            Disable name filter in browser picker
+                          </span>
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={acceptAll}
+                          onChange={(e) => setAcceptAll(e.target.checked)}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )}
+
+                {pods.length > 0 && (
+                  <div style={{ marginBottom: 12 }}>
+                    <div className="metric-label" style={{ marginBottom: 6 }}>
+                      Active Unlock Handshakes
+                    </div>
+                    <div className="diag-log" style={{ maxHeight: 110 }}>
+                      {pods.map((p) => (
+                        <div key={p.id} className="diag-line">
+                          <span>{p.name}</span>
+                          <span>MFR: {p.manufacturerHex ?? 'n/a'}</span>
+                          <span className="diag-tx">AUTH: {p.authHex ?? 'n/a'}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    marginBottom: 6,
+                  }}
+                >
+                  <span className="metric-label">Live BLE Packet Log ({logs.length})</span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => manager.clearLogs()}
+                  >
+                    Clear
+                  </button>
+                </div>
+                <div className="diag-log">
+                  {logs.length === 0 ? (
+                    <div className="hint-text">No BLE events recorded yet.</div>
+                  ) : (
+                    logs.map((entry) => (
+                      <div key={entry.id} className="diag-line">
+                        <span style={{ opacity: 0.6 }}>
+                          {new Date(entry.at).toLocaleTimeString()}
+                        </span>
+                        <span className={`diag-${entry.level}`}>[{entry.level.toUpperCase()}]</span>
+                        <span>{entry.message}</span>
+                        {entry.hex && <span style={{ opacity: 0.75 }}>{entry.hex}</span>}
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
             )}
-
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginTop: 14,
-                marginBottom: 6,
-              }}
-            >
-              <span className="metric-label">Live BLE Packet Log ({logs.length})</span>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => manager.clearLogs()}
-              >
-                Clear Log
-              </button>
-            </div>
-            <div className="diag-log">
-              {logs.length === 0 ? (
-                <div className="hint-text">No BLE events recorded yet.</div>
-              ) : (
-                logs.map((entry) => (
-                  <div key={entry.id} className="diag-line">
-                    <span style={{ opacity: 0.6 }}>
-                      {new Date(entry.at).toLocaleTimeString()}
-                    </span>
-                    <span className={`diag-${entry.level}`}>[{entry.level.toUpperCase()}]</span>
-                    <span>{entry.message}</span>
-                    {entry.hex && <span style={{ opacity: 0.75 }}>{entry.hex}</span>}
-                  </div>
-                ))
-              )}
-            </div>
           </div>
-        )}
-      </div>
+        </div>
 
-      {/* App Updates & Rollback Safety */}
-      <UpdateCard
-        status={updateStatus}
-        onCheck={onCheckUpdate}
-        onApplyOta={onApplyOta}
-        onReloadPwa={onReloadPwa}
-        onResetBuiltIn={onResetBuiltIn}
-      />
+        <UpdateCard
+          status={updateStatus}
+          onCheck={onCheckUpdate}
+          onApplyOta={onApplyOta}
+          onReloadPwa={onReloadPwa}
+          onResetBuiltIn={onResetBuiltIn}
+        />
+      </section>
+
+      {findingPod && (
+        <FindPodSheet
+          manager={manager}
+          pod={findingPod}
+          transportKind={transportKind}
+          onClose={() => setFindingPodId(null)}
+        />
+      )}
     </div>
   );
 }
