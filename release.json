@@ -1,1 +1,1 @@
-{ "site": "https://raw.githubusercontent.com/DayoOdunlami/pulsepod/lumo-updates", "nativeVersion": 2, "notes": "Finds all your pods in one go, brings them back if they drop, and a hit check that reads every hit properly." }
+{ "site": "https://raw.githubusercontent.com/DayoOdunlami/pulsepod/lumo-updates", "nativeVersion": 2, "notes": "Tell it how many pods you have and it looks until it has them all. Says so if another app is holding some." }

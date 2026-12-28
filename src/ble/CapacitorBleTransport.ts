@@ -118,11 +118,25 @@ export class CapacitorBleTransport implements PodTransport {
    * five searches in 30 seconds, and says nothing about it. So this listens once for a while, collects whoever
    * answers, stops listening to connect them (phones connect badly while searching), then listens again.
    */
-  async gather({ expect, quietMs, progress, stopped }: GatherOptions): Promise<void> {
+  async gather({ want, known, elsewhere, quietMs, progress, stopped }: GatherOptions): Promise<void> {
     await this.ensureInitialized();
     const tries = new Map<string, number>();
     let quiet = Date.now();
-    const all = () => expect.length > 0 && expect.every((id) => this.pods.has(id));
+    const all = () => want > 0 && this.pods.size >= want;
+    // A connected pod stops announcing itself. After an update the app starts afresh but the phone still holds its
+    // old pods, so let go of those first. Any that stay connected belong to another app.
+    const taken = async () => (await BleClient.getConnectedDevices([]).catch(() => [])).filter((d) => !this.pods.has(d.deviceId) && (known.includes(d.deviceId) || /blazepod/i.test(d.name ?? ''))).map((d) => d.deviceId);
+    const old = await taken();
+    for (const id of old) { this.log('info', id, 'Letting go of an old connection'); await BleClient.disconnect(id).catch(() => {}); }
+    if (old.length) await pause(800);
+    let looked = 0, held = -1;
+    const others = async () => {
+      if (Date.now() - looked < 3000) return;
+      looked = Date.now();
+      const n = (await taken()).length;
+      if (n !== held) { held = n; if (n) this.log('warn', undefined, `${n} held by another app`); elsewhere?.(n); }
+    };
+    const odd = new Set<string>();
     const over = () => stopped() || all() || Date.now() - quiet > quietMs;
     while (!over()) {
       const now = Date.now();
@@ -135,8 +149,9 @@ export class CapacitorBleTransport implements PodTransport {
         await BleClient.requestLEScan({ allowDuplicates: true, scanMode: ScanMode.SCAN_MODE_LOW_LATENCY }, (r) => {
           const id = r.device.deviceId, mfr = extractManufacturerBytes(r.manufacturerData);
           if (this.pods.has(id) || seen.has(id) || (tries.get(id) ?? 0) >= 4) return;
-          const known = expect.includes(id) || (r.localName ?? r.device.name ?? '').toLowerCase().includes('blazepod') || Object.keys(r.manufacturerData ?? {}).some((k) => Number(k) === BLAZEPOD_COMPANY_ID);
-          if (known && mfr && mfr.length >= 5) { seen.set(id, r); lastNew = Date.now(); }
+          const pod = known.includes(id) || (r.localName ?? r.device.name ?? '').toLowerCase().includes('blazepod') || Object.keys(r.manufacturerData ?? {}).some((k) => Number(k) === BLAZEPOD_COMPANY_ID);
+          if (pod && mfr && mfr.length >= 5) { seen.set(id, r); lastNew = Date.now(); this.log('info', id, `Heard, signal ${r.rssi ?? '?'}`); }
+          else if (pod && !odd.has(id)) { odd.add(id); this.log('warn', id, 'Heard, but without its unlock details yet'); }
         });
       } catch (e) {
         this.log('error', undefined, `Search failed: ${(e as Error).message ?? e}`);
@@ -144,7 +159,7 @@ export class CapacitorBleTransport implements PodTransport {
       }
       // Give the others a moment to answer too, so one search serves them all. Longer once a few searches are used up.
       const settle = this.starts.length > 2 ? 5000 : 1500;
-      while (!over() && !(seen.size && (Date.now() - lastNew > settle || expect.every((id) => this.pods.has(id) || seen.has(id)) && expect.length > 0))) await pause(100);
+      while (!over() && !(seen.size && (Date.now() - lastNew > settle || (want > 0 && this.pods.size + seen.size >= want)))) { await others(); await pause(100); }
       await BleClient.stopLEScan().catch(() => {});
       for (const [id, r] of seen) {
         if (stopped()) break;

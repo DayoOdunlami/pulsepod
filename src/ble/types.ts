@@ -51,8 +51,12 @@ export interface TransportCapabilities {
 }
 
 export interface GatherOptions {
-  /** Pods we already know. Finding all of them ends the search. Empty means keep going until told to stop. */
-  expect: string[];
+  /** How many pods he owns. The search ends when that many are in. 0 means keep going until told to stop. */
+  want: number;
+  /** Pods connected before, by id. */
+  known: string[];
+  /** Pods this phone is connected to through a different app. They stay silent, so no search can see them. */
+  elsewhere?: (count: number) => void;
   /** Give up after this long with nobody new. */
   quietMs: number;
   progress: (connected: number) => void;

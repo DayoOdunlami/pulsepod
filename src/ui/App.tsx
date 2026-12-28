@@ -36,7 +36,7 @@ export function App() {
   const [runs, setSessions] = useState(loadSessions), [people, setPeople] = useState(loadAthletes), [mine, setMine] = useState(loadCustomDrills);
   const [open, setOpen] = useState<Open>(''), [edits, setEdits] = useState<Record<string, DrillConfig>>({}), [onHit, setOnHit] = useState(false);
   const [hunt, setHunt] = useState(false), [room, setRoom] = useState<'new' | Layout | null>(null), [how, setHow] = useState(false), [found, setFound] = useState<SessionRecord | null>(null), [err, setErr] = useState('');
-  const [link, setLink] = useState({ busy: '', note: '', good: '' });
+  const [link, setLink] = useState({ busy: '', note: '', good: '', short: false });
   const deck = useRef<HTMLDivElement>(null), saved = useRef(''), linking = useRef(false);
 
   // Runs remember a name from the day. Show the name people use now.
@@ -61,26 +61,27 @@ export function App() {
   const enoughNow = useRef(false);
   const connect = async (how: 'back' | 'more' = 'more') => {
     if (linking.current) return; linking.current = true; enoughNow.current = false;
-    const before = podManager.getPods().length, away = podManager.missing(), expect = how === 'back' || away.length ? podManager.getOrder() : [];
-    const tell = () => { const n = podManager.getPods().length; setLink({ busy: expect.length ? `${n} of ${expect.length} pods` : n ? `${n} connected. Hit any others to wake them` : 'Hit each pod to wake it', note: '', good: '' }); };
+    // He says how many he owns. Counting only the pods it had met before made it stop at two when it had only met two.
+    const before = podManager.getPods().length, want = how === 'more' && before >= settings.have ? 0 : settings.have; let away = 0;
+    const tell = () => { const n = podManager.getPods().length; setLink({ busy: want ? `${n} of ${want} pods` : `${n} connected, looking for more`, note: away ? `Another app on this phone is holding ${away} of them. Close Podium, PulsePod and BlazePod.` : '', good: '', short: false }); };
     tell(); let last = '';
     try {
-      if (!(await podManager.gather({ expect, quietMs: 45000, progress: tell, stopped: () => enoughNow.current }))) await podManager.connectPod();
+      if (!(await podManager.gather({ want, known: podManager.getOrder(), quietMs: 90000, progress: tell, elsewhere: (n) => { away = n; tell(); }, stopped: () => enoughNow.current }))) await podManager.connectPod();
     } catch (e) { last = (e as Error).message ?? String(e); }
-    const n = podManager.getPods().length, left = podManager.missing().length;
+    const n = podManager.getPods().length;
     if (n) podManager.reorderPods([...podManager.getOrder(), ...podManager.getPods().map((p) => p.id).filter((i) => !podManager.getOrder().includes(i))]);
-    setLink({ busy: '', note: last || (n || enoughNow.current ? '' : 'No pods answered. Hit each one to wake it, and close the BlazePod app.'), good: n ? `${n} ${n === 1 ? 'pod' : 'pods'} ready.${left ? ` ${left} still asleep.` : ''}` : '' });
+    setLink({ busy: '', note: last || (away && n < want ? `Another app on this phone is holding ${away} of them. Close it, then find them again.` : n || enoughNow.current ? '' : 'No pods answered. Hit each one, or put them on the charger, to wake them.'), good: n ? `${n} ${n === 1 ? 'pod' : 'pods'} ready.` : '', short: n < want });
     linking.current = false; again();
     // A pod that was not unlocked properly leaves after about ten seconds. Watch for that without holding anyone up.
     const mine = podManager.getPods().map((p) => p.id);
-    if (n > before) setTimeout(() => { const lost = mine.filter((i) => !podManager.getPods().some((p) => p.id === i)).length; if (lost && !linking.current) setLink({ busy: '', good: '', note: `${lost} dropped out. Hit to wake and add again.` }); }, 12000);
+    if (n > before) setTimeout(() => { const lost = mine.filter((i) => !podManager.getPods().some((p) => p.id === i)).length; if (lost && !linking.current) setLink({ busy: '', good: '', short: true, note: `${lost} dropped out. Hit to wake and add again.` }); }, 12000);
   };
   // Known pods connect by themselves when the app opens, and come back by themselves if they drop out between games.
   useEffect(() => { if (native && podManager.getOrder().length) void connect('back'); }, []);
   const count = useRef(0), tried = useRef(0);
   useEffect(() => {
     const fell = pods.length < count.current; count.current = pods.length;
-    if (!fell || !native || virtual || live.phase !== 'idle' || hunt || room || !podManager.missing().length || Date.now() - tried.current < 20000) return;
+    if (!fell || !native || virtual || live.phase !== 'idle' || hunt || room || pods.length >= settings.have || Date.now() - tried.current < 20000) return;
     tried.current = Date.now(); void connect('back');
   }, [pods, live.phase]);
 
@@ -146,7 +147,7 @@ export function App() {
       </div>
       {err && <p className="toast" role="alert">{err}</p>}
       <div className="bar">
-        <button onClick={() => setOpen('pods')} aria-label={`Pods. ${pods.length} ready`}><span className="tray">{pods.slice(0, 8).map((p) => <i key={p.id} data-low={(!virtual && p.battery != null && p.battery < 20) || undefined} />)}{!pods.length && <i className="none" />}</span>{link.busy ? (podManager.getOrder().length ? `${pods.length} of ${podManager.getOrder().length}` : 'Looking') : pods.length ? `${pods.length} pods` : 'Pods'}</button>
+        <button onClick={() => setOpen('pods')} aria-label={`Pods. ${pods.length} ready`}><span className="tray">{pods.slice(0, 8).map((p) => <i key={p.id} data-low={(!virtual && p.battery != null && p.battery < 20) || undefined} />)}{!pods.length && <i className="none" />}</span>{link.busy ? `${pods.length} of ${Math.max(pods.length, settings.have)}` : pods.length ? `${pods.length} pods` : 'Pods'}</button>
         <button className="go" data-wide={!enough || undefined} onClick={() => { if (enough) void start(); else { setOpen('pods'); if (!virtual) void connect(); } }}>{enough ? 'Go' : pods.length ? `Add ${need}` : 'Connect'}</button>
         <button onClick={() => setOpen('people')} aria-label={`People. ${here.map((p) => p.name).join(', ')}`}><span className="faces">{here.slice(0, 3).map((p) => <i key={p.id}>{p.name[0]}</i>)}</span>{here.length > 1 ? `${here.length} here` : here[0].name}</button>
       </div>

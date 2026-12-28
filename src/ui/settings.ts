@@ -3,9 +3,9 @@ import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import { audioCues } from '../engine/audio';
 
 export type Look = 'posters' | 'night' | 'day';
-export interface Settings { look: Look; voice: boolean; sound: boolean; mute: boolean; here: string[]; last: string; spots: Record<string, [number, number]> }
+export interface Settings { look: Look; voice: boolean; sound: boolean; mute: boolean; here: string[]; last: string; have: number; spots: Record<string, [number, number]> }
 const KEY = 'lumo.settings.v2';
-const base: Settings = { look: 'posters', voice: true, sound: true, mute: false, here: [], last: '', spots: {} };
+const base: Settings = { look: 'posters', voice: true, sound: true, mute: false, here: [], last: '', have: 4, spots: {} };
 export const settings: Settings = (() => { try { return { ...base, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...base }; } })();
 export function keep(p: Partial<Settings>) { Object.assign(settings, p); try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* storage off */ } }
 

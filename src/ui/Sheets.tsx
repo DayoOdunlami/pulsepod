@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Capacitor } from '@capacitor/core';
+import { Share } from '@capacitor/share';
 import { podManager } from '../ble/PodManager';
 import { POD_COLORS } from '../ble/protocol';
 import type { PodState } from '../ble/types';
@@ -25,6 +26,11 @@ export function Sheet({ title, close, children }: { title: string; close: () => 
 const Pick = <T,>({ label, now, options, set }: { label: string; now: T; options: [T, string][]; set: (v: T) => void }) => (
   <fieldset><legend>{label}</legend><div className="picks">{options.map(([v, t]) => <button key={t} aria-pressed={v === now} onClick={() => set(v)}>{t}</button>)}</div></fieldset>);
 
+async function sendLog() {
+  const text = [`Lumo ${VERSION}, shell ${NATIVE_VERSION}, ${podManager.getPods().length} of ${settings.have} pods`, ...podManager.getLogs().map((l) => `${new Date(l.at).toISOString().slice(11, 23)} ${l.level} ${l.podId?.slice(-5) ?? ''} ${l.message} ${l.hex ?? ''}`)].join('\n');
+  try { if (Capacitor.isNativePlatform()) await Share.share({ title: 'Lumo pod log', text }); else await navigator.clipboard.writeText(text); } catch { /* he closed the share sheet */ }
+}
+
 const Fold = ({ name, now, open, children }: { name: string; now: string; open?: boolean; children: ReactNode }) => <details className="fold" open={open}><summary><b>{name}</b><span>{now}</span></summary>{children}</details>;
 
 function Rooms({ pods, measure, redraw, pretend }: { pods: PodState[]; measure: (r: 'new' | Layout) => void; redraw: () => void; pretend: boolean }) {
@@ -37,7 +43,7 @@ function Rooms({ pods, measure, redraw, pretend }: { pods: PodState[]; measure: 
       {rooms.length > 0 && <ul className="rows">{rooms.map((l) => <li key={l.id}><span>{l.name}<small>{l.pods.length} pods, {layoutSpanMetres(l).toFixed(1)} m across</small></span>{!pretend && <button className="text" onClick={() => measure(l)}>Set up</button>}{fits(l) && here?.id !== l.id && <button className="text" onClick={() => { standIn(l); redraw(); }}>Use</button>}<button className="text" onClick={() => { deleteLayout(l.id); if (here?.id === l.id) standIn(null); redraw(); }}>Remove</button></li>)}</ul>}</>);
 }
 
-export interface Linking { busy: string; note: string; good: string; run: () => void; stop: () => void }
+export interface Linking { busy: string; note: string; good: string; short: boolean; run: () => void; stop: () => void }
 export function PodsSheet({ pods, link, measure, redraw, close }: { measure: (r: 'new' | Layout) => void; pods: PodState[]; link: Linking; redraw: () => void; close: () => void }) {
   const [seq, setSeq] = useState<string[] | null>(null), [tested, setTested] = useState<Record<string, boolean>>({}), [bright, setBright] = useState(podManager.getBrightness());
   const virtual = podManager.getTransportKind() === 'virtual', native = Capacitor.isNativePlatform();
@@ -56,8 +62,10 @@ export function PodsSheet({ pods, link, measure, redraw, close }: { measure: (r:
   const low = pods.filter((p) => p.battery != null && p.battery < 20 && !virtual);
   return (
     <Sheet title="Pods" close={() => { void podManager.turnOffAll(); close(); }}>
-      {!virtual && <>{link.busy ? <><p className="seek" role="status">{link.busy}</p><button className="line wide" onClick={link.stop}>{pods.length ? 'That’s all of them' : 'Stop looking'}</button></> : <button className="go" onClick={link.run}>{podManager.missing().length ? 'Find my pods' : pods.length ? 'Add more pods' : 'Connect pods'}</button>}{link.note && <p className="bad" role="alert">{link.note}</p>}{link.good && <p className="good" role="status">{link.good}</p>}
-        {!pods.length && !link.busy && <p>Take them off the charger, hit each one to wake it, and close the BlazePod app.</p>}</>}
+      {!virtual && <>{link.busy ? <><p className="seek" role="status">{link.busy}</p><button className="line wide" onClick={link.stop}>Stop looking</button></> : <button className="go" onClick={link.run}>{pods.length >= settings.have ? 'Add more pods' : pods.length ? 'Find the rest' : 'Find my pods'}</button>}{link.note && <p className="bad" role="alert">{link.note}</p>}{link.good && <p className="good" role="status">{link.good}</p>}
+        {!pods.length && !link.busy && <p>Wake them with a hit, or by putting them on the charger.</p>}
+        {link.short && !link.busy && <button className="text" onClick={() => void sendLog()}>Send the search log</button>}
+        <Pick label="How many pods have you got?" now={settings.have} options={[[2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8'], [12, '12']]} set={(have) => { keep({ have }); redraw(); }} /></>}
       {virtual && <><p>You are playing with pretend pods. Tap them on the screen.</p><Pick label="How many?" now={pods.length} options={[[3, '3'], [4, '4'], [6, '6'], [8, '8']]} set={(n) => podManager.setVirtualPodCount(n)} /></>}
       {pods.length > 0 && <>
         <h3>On the floor</h3>
@@ -70,7 +78,7 @@ export function PodsSheet({ pods, link, measure, redraw, close }: { measure: (r:
       {!virtual && podManager.missing().length > 0 && <ul className="rows">{podManager.missing().map((id) => <li key={id}><b aria-hidden="true">?</b><span>Asleep. Hit it to wake it.</span><button className="text" onClick={() => { void podManager.forgetPod(id); redraw(); }}>Forget</button></li>)}</ul>}
       {pods.length > 1 && <Fold name="The room" now={roomNow()?.name ?? 'Not measured'} open={!!roomNow()}><Rooms pods={pods} measure={measure} redraw={redraw} pretend={native && virtual} /></Fold>}
       {pods.length > 0 && <Fold name="Brightness" now={{ 0.35: 'Night', 0.7: 'Indoors', 1: 'Sunshine' }[bright] ?? ''}><Pick label="How bright?" now={bright} options={[[0.35, 'Night'], [0.7, 'Indoors'], [1, 'Sunshine']]} set={(v) => { podManager.setBrightness(v); setBright(v); pods.forEach((p) => flash(p.id)); }} /></Fold>}
-      {pods.length > 0 && !(native && virtual) && <Fold name="Hit check" now="Soft or hard"><HitCheck pods={pods} />{!virtual && <button className="text" onClick={() => void navigator.clipboard?.writeText([`Lumo ${VERSION}, shell ${NATIVE_VERSION}`, ...podManager.getLogs().map((l) => `${new Date(l.at).toISOString().slice(11, 23)} ${l.level} ${l.podId?.slice(-5) ?? ''} ${l.message} ${l.hex ?? ''}`)].join('\n'))}>Copy pod log</button>}</Fold>}
+      {pods.length > 0 && !(native && virtual) && <Fold name="Hit check" now="Soft or hard"><HitCheck pods={pods} />{!virtual && <button className="text" onClick={() => void sendLog()}>Send the pod log</button>}</Fold>}
       {native && <button className="text" onClick={() => { void podManager.setTransportKind(virtual ? 'capacitor' : 'virtual'); }}>{virtual ? 'Use real pods' : 'Practise with pretend pods'}</button>}
     </Sheet>);
 }
