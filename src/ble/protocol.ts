@@ -109,6 +109,19 @@ export function computeAuthPayload(manufacturerData: Uint8Array): Uint8Array {
 }
 
 /**
+ * Scales an RGB triplet by a brightness factor (0.2 to 1.0) for Night / Indoor / Sun intensity.
+ */
+export function scaleRgb(rgb: RGB, brightness: number): RGB {
+  if (rgb.r === 0 && rgb.g === 0 && rgb.b === 0) return rgb;
+  const factor = Math.max(0.2, Math.min(1, brightness));
+  return {
+    r: rgb.r > 0 ? Math.max(1, clampByte(rgb.r * factor)) : 0,
+    g: rgb.g > 0 ? Math.max(1, clampByte(rgb.g * factor)) : 0,
+    b: rgb.b > 0 ? Math.max(1, clampByte(rgb.b * factor)) : 0,
+  };
+}
+
+/**
  * Encodes a BlazePod LED colour write command.
  * BlazePod expects G, B, R order; optional 4th byte 0x01 tells the pod to turn off immediately on tap.
  */
@@ -130,6 +143,9 @@ export interface ParsedTapPacket {
   modeByte: number;
   mode: TapMode;
   reactionMs: number;
+  /** Trailing bytes (bytes 5, 6, 7) of the 8-byte tap notification — inspected by the Sensitivity Probe */
+  trailingBytes: number[];
+  byteLength: number;
   rawHex: string;
 }
 
@@ -137,14 +153,18 @@ export interface ParsedTapPacket {
  * Parses an 8-byte tap notification from TAP_CHAR:
  * - byte 0: 0x00 (tapped while off), 0x21 (tapped while lit, stayed on), 0x25 (tapped while lit, turned off)
  * - bytes 1..4: uint32 little-endian elapsed milliseconds since pod lit up
+ * - bytes 5..7: trailing undocumented bytes captured for auto sensitivity analysis
  */
 export function parseTapPacket(bytes: Uint8Array): ParsedTapPacket {
   const rawHex = toHex(bytes);
+  const trailingBytes = bytes.length > 5 ? Array.from(bytes.slice(5)) : [];
   if (bytes.length < 5) {
     return {
       modeByte: bytes[0] ?? 0,
       mode: 'unknown',
       reactionMs: 0,
+      trailingBytes,
+      byteLength: bytes.length,
       rawHex,
     };
   }
@@ -162,6 +182,8 @@ export function parseTapPacket(bytes: Uint8Array): ParsedTapPacket {
     modeByte,
     mode,
     reactionMs,
+    trailingBytes,
+    byteLength: bytes.length,
     rawHex,
   };
 }

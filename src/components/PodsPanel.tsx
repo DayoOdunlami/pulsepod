@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Activity,
   Bluetooth,
@@ -6,12 +6,14 @@ import {
   Lightbulb,
   PowerOff,
   Smartphone,
+  Sun,
   Trash2,
   Zap,
 } from 'lucide-react';
 import { POD_COLORS } from '../ble/protocol';
 import type { PodManager } from '../ble/PodManager';
 import type { DiagnosticLogEntry, PodState, TransportKind } from '../ble/types';
+import { SensitivityProbeCard } from './SensitivityProbeCard';
 
 interface PodsPanelProps {
   manager: PodManager;
@@ -20,12 +22,23 @@ interface PodsPanelProps {
   logs: DiagnosticLogEntry[];
 }
 
+const BRIGHTNESS_PRESETS = [
+  { label: 'Night (35%)', value: 0.35 },
+  { label: 'Indoor (70%)', value: 0.7 },
+  { label: 'Sun (100%)', value: 1.0 },
+];
+
 export function PodsPanel({ manager, pods, transportKind, logs }: PodsPanelProps) {
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [manualHex, setManualHex] = useState('');
   const [acceptAll, setAcceptAll] = useState(false);
   const [showDiag, setShowDiag] = useState(false);
+  const [brightness, setBrightness] = useState<number>(() => manager.getBrightness());
+
+  useEffect(() => {
+    return manager.onBrightnessChanged(setBrightness);
+  }, [manager]);
 
   const caps = manager.getAllCapabilities();
   const activeCap = caps[transportKind];
@@ -212,6 +225,42 @@ export function PodsPanel({ manager, pods, transportKind, logs }: PodsPanelProps
           )}
         </div>
 
+        {/* Pod LED Brightness Selector */}
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 8,
+            marginTop: 16,
+            paddingTop: 14,
+            borderTop: '1px solid var(--border)',
+          }}
+        >
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              fontWeight: 600,
+              fontSize: '0.88rem',
+            }}
+          >
+            <Sun size={16} />
+            Pod Brightness:
+          </span>
+          {BRIGHTNESS_PRESETS.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              className={`btn btn-sm ${Math.abs(brightness - preset.value) < 0.05 ? 'btn-primary' : ''}`}
+              onClick={() => manager.setBrightness(preset.value)}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+
         {transportKind !== 'virtual' && (
           <p className="hint-text" style={{ marginTop: 12, marginBottom: 0 }}>
             Before pairing: force-close the official BlazePod app, lift your pods off the charger,
@@ -219,6 +268,9 @@ export function PodsPanel({ manager, pods, transportKind, logs }: PodsPanelProps
           </p>
         )}
       </div>
+
+      {/* Guided Auto Touch-Sensitivity Check */}
+      <SensitivityProbeCard manager={manager} pods={pods} />
 
       {/* Connected Pods List */}
       <h2 className="section-heading">Connected Pods ({pods.length})</h2>

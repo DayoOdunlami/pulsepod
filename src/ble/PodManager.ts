@@ -11,9 +11,29 @@ import type {
   TransportCapabilities,
   TransportKind,
 } from './types';
-import type { PodColorId, RGB } from './protocol';
+import { scaleRgb, type PodColorId, type RGB } from './protocol';
 
 const POD_NAMES_KEY = 'pulsepod.podNames.v1';
+const BRIGHTNESS_KEY = 'pulsepod.brightness.v1';
+
+function loadBrightness(): number {
+  try {
+    const raw = localStorage.getItem(BRIGHTNESS_KEY);
+    const num = raw ? Number(raw) : 1;
+    if (Number.isFinite(num) && num >= 0.25 && num <= 1) return num;
+  } catch {
+    // ignore
+  }
+  return 1;
+}
+
+function saveBrightness(val: number): void {
+  try {
+    localStorage.setItem(BRIGHTNESS_KEY, String(val));
+  } catch {
+    // ignore
+  }
+}
 
 function loadPodNames(): Record<string, string> {
   try {
@@ -40,12 +60,14 @@ export class PodManager {
   private activeTransport: PodTransport;
   private unsubs: Array<() => void> = [];
   private podNames: Record<string, string> = loadPodNames();
+  private brightness: number = loadBrightness();
   private logs: DiagnosticLogEntry[] = [];
 
   private podsListeners = new Set<(pods: PodState[]) => void>();
   private tapListeners = new Set<(event: PodTapEvent) => void>();
   private logListeners = new Set<(logs: DiagnosticLogEntry[]) => void>();
   private modeListeners = new Set<(kind: TransportKind) => void>();
+  private brightnessListeners = new Set<(level: number) => void>();
 
   constructor() {
     // Default to native BLE on iOS/Android Capacitor, or Virtual Simulator on desktop/web so user can test immediately
@@ -53,6 +75,22 @@ export class PodManager {
       ? this.capacitorTransport
       : this.virtualTransport;
     this.bindTransport(this.activeTransport);
+  }
+
+  getBrightness(): number {
+    return this.brightness;
+  }
+
+  setBrightness(level: number): void {
+    const clamped = Math.max(0.25, Math.min(1, level));
+    this.brightness = clamped;
+    saveBrightness(clamped);
+    for (const l of this.brightnessListeners) l(clamped);
+  }
+
+  onBrightnessChanged(listener: (level: number) => void): () => void {
+    this.brightnessListeners.add(listener);
+    return () => this.brightnessListeners.delete(listener);
   }
 
   getTransportKind(): TransportKind {
@@ -134,7 +172,8 @@ export class PodManager {
     colorId: PodColorId | null,
     autoOffOnTap = true
   ): Promise<void> {
-    await this.activeTransport.setColor(podId, rgb, colorId, autoOffOnTap);
+    const scaled = scaleRgb(rgb, this.brightness);
+    await this.activeTransport.setColor(podId, scaled, colorId, autoOffOnTap);
   }
 
   async turnOff(podId: string): Promise<void> {
