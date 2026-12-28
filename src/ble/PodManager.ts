@@ -13,8 +13,9 @@ import type {
 } from './types';
 import { scaleRgb, type PodColorId, type RGB } from './protocol';
 
-const POD_NAMES_KEY = 'pulsepod.podNames.v1';
-const BRIGHTNESS_KEY = 'pulsepod.brightness.v1';
+const POD_NAMES_KEY = 'lumo.podNames.v1';
+const ORDER_KEY = 'lumo.podOrder.v1';
+const BRIGHTNESS_KEY = 'lumo.brightness.v1';
 
 function loadBrightness(): number {
   try {
@@ -44,6 +45,15 @@ function loadPodNames(): Record<string, string> {
   }
 }
 
+function loadOrder(): string[] {
+  try {
+    const o = JSON.parse(localStorage.getItem(ORDER_KEY) || '[]');
+    return Array.isArray(o) ? o : [];
+  } catch {
+    return [];
+  }
+}
+
 function savePodNames(names: Record<string, string>): void {
   try {
     localStorage.setItem(POD_NAMES_KEY, JSON.stringify(names));
@@ -60,6 +70,8 @@ export class PodManager {
   private activeTransport: PodTransport;
   private unsubs: Array<() => void> = [];
   private podNames: Record<string, string> = loadPodNames();
+  private order: string[] = loadOrder();
+  private held: Map<string, number> | null = null;
   private brightness: number = loadBrightness();
   private logs: DiagnosticLogEntry[] = [];
 
@@ -125,11 +137,38 @@ export class PodManager {
     this.emitPods();
   }
 
+  /** Pods in the order people set by hitting them. Pod numbers and left to right come from here and nowhere else. */
   getPods(): PodState[] {
-    return this.activeTransport.getPods().map((pod) => ({
-      ...pod,
-      name: this.podNames[pod.id] ?? pod.name,
-    }));
+    const at = (p: PodState) => {
+      const i = this.order.indexOf(p.id);
+      return this.held?.get(p.id) ?? (i < 0 ? 100 + p.slot : i);
+    };
+    const pods = this.activeTransport.getPods().sort((a, b) => at(a) - at(b));
+    let next = this.held ? Math.max(0, ...this.held.values()) : 0;
+    return pods.map((pod) => {
+      const slot = this.held?.get(pod.id) ?? ++next;
+      return { ...pod, slot, name: this.podNames[pod.id] ?? `Pod ${slot}` };
+    });
+  }
+
+  getOrder(): string[] {
+    return this.order;
+  }
+
+  reorderPods(ids: string[]): void {
+    this.order = [...ids];
+    try {
+      localStorage.setItem(ORDER_KEY, JSON.stringify(this.order));
+    } catch {
+      // The order still holds until the app closes
+    }
+    this.emitPods();
+  }
+
+  /** While a game is on, a pod keeps its number even if another one drops out. */
+  holdNumbers(on: boolean): void {
+    this.held = null;
+    if (on) this.held = new Map(this.getPods().map((p) => [p.id, p.slot]));
   }
 
   getLogs(): DiagnosticLogEntry[] {

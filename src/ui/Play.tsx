@@ -1,0 +1,111 @@
+import { useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { podManager } from '../ble/PodManager';
+import { POD_COLORS, type PodColorId } from '../ble/protocol';
+import { PodProximityTracker, type HeatReading } from '../ble/rssiKalman';
+import type { PodState } from '../ble/types';
+import type { AthleteProfile } from '../domain/drills';
+import type { DrillRunner, LiveSessionState } from '../engine/DrillRunner';
+import { audioCues } from '../engine/audio';
+import { coverOf } from './covers';
+import { Floor } from './Floor';
+import { say, settings } from './settings';
+
+const HEX: Record<PodColorId, string> = { cyan: '#0a7f99', green: '#0a7a3f', red: '#b51d1d', amber: '#ffb21a', blue: '#1d3bd1', magenta: '#b8186f', violet: '#6a2bc4', white: '#ffffff' };
+const dark = (c: PodColorId) => c === 'amber' || c === 'white';
+const SEATS: PodColorId[] = ['cyan', 'amber', 'green', 'magenta', 'violet', 'blue'];
+
+// The caller. Speaks only at moments worth hearing, so nobody has to look at the phone.
+export function useCaller(live: LiveSessionState, names: string[]) {
+  const was = useRef<LiveSessionState>({ ...live, phase: 'idle' }), told = useRef('');
+  useEffect(() => {
+    const a = was.current, d = live.drill; was.current = live;
+    if (!d) { told.current = ''; return; }
+    const once = (k: string, t: string) => { if (told.current !== k) { told.current = k; say(t); } };
+    if (live.phase === 'armed' && a.phase !== 'armed') say(`${names[0]}, hit any light to start`);
+    if (live.phase === 'countdown' && (a.phase !== 'countdown' || a.countdownValue !== live.countdownValue)) say(String(live.countdownValue));
+    if (live.phase === 'running' && a.phase !== 'running' && d.mode !== 'color_hunt') say(d.mode === 'quiz_buzzer' ? 'Buzzers ready' : 'Go');
+    if (live.phase === 'resting' && a.phase !== 'resting') say(`Rest. ${live.restRemainingSec} seconds`);
+    if (live.phase !== 'running') return;
+    if (live.remainingMs != null && live.remainingMs < 10000 && d.durationSec > 15) once(`ten${live.currentRound}`, 'Ten seconds');
+    if (d.mode === 'survival' && live.survivalLives < a.survivalLives) say(live.survivalLives === 1 ? 'Last life' : `${live.survivalLives} left`);
+    if (d.mode === 'memory_sequence' && a.watchingSequence && !live.watchingSequence) say('Your turn');
+    if (live.buzzerWinner && !a.buzzerWinner) say(names[live.buzzerWinner.podSlot - 1] ?? POD_COLORS[live.buzzerWinner.colorId].name);
+    if (live.cuePrompt.startsWith('BOOM') && !a.cuePrompt.startsWith('BOOM')) say('Boom!');
+  }, [live, names]);
+}
+
+export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionState; runner: DrillRunner; pods: PodState[]; virtual: boolean; here: AthleteProfile[] }) {
+  const d = live.drill!, c = coverOf(d), m = d.mode;
+  const name = (i: number, col: PodColorId) => here[i]?.name ?? POD_COLORS[col].name;
+  useCaller(live, here.map((p) => p.name));
+  const duel = m === 'versus_2p' || m === 'tug_of_war', run = live.phase === 'running';
+  const flood: PodColorId | null = !run ? null : live.buzzerWinner?.colorId ?? (['color_hunt', 'go_no_go', 'hot_potato'].includes(m) ? live.cuePromptColor : null);
+  const style = flood && !(m === 'hot_potato' && flood === 'amber') ? { background: HEX[flood], color: dark(flood) ? '#121633' : '#fff', '--ink': dark(flood) ? '#121633' : '#fff' } as React.CSSProperties : undefined;
+
+  let big = String(live.hitCount), under = '';
+  if (live.phase === 'countdown') { big = String(live.countdownValue); under = c.line; }
+  else if (live.phase === 'armed') { big = 'Hit'; under = 'any light to start'; }
+  else if (live.phase === 'resting') { big = String(live.restRemainingSec); under = `Rest. Round ${live.currentRound + 1} of ${live.totalRounds} next`; }
+  else if (m === 'color_hunt' && live.cuePromptColor) big = POD_COLORS[live.cuePromptColor].name;
+  else if (m === 'go_no_go' && live.cuePrompt.startsWith('HOLD')) big = 'Freeze';
+  else if (m === 'memory_sequence') { big = String(live.sequenceLength); under = live.watchingSequence ? 'Watch' : `Your turn, ${live.sequenceLength - live.sequenceProgress} to go`; }
+  else if (m === 'hot_potato') { big = live.cuePrompt.startsWith('BOOM') ? 'Boom!' : flood === 'red' ? 'Quick!' : 'Pass it'; under = d.rounds > 1 ? `Round ${live.currentRound} of ${live.totalRounds}` : ''; }
+  else if (m === 'quiz_buzzer') { const w = live.buzzerWinner; big = w ? name(w.podSlot - 1, w.colorId) : 'Ask away'; under = w ? `First, in ${(w.reactionMs / 1000).toFixed(2)}s` : 'First to hit their pod answers'; }
+  else if (m === 'route') under = `of ${d.targetHits}`;
+  else if (d.rounds > 1) under = `Round ${live.currentRound} of ${live.totalRounds}`;
+
+  const total = d.durationSec * 1000, left = live.remainingMs;
+  const tug = m === 'tug_of_war' && run ? (live.tugFrontier / Math.max(1, live.tugTotal)) * 100 : 50;
+  return (
+    <div className="play" style={style} data-virtual={virtual || undefined}>
+      {duel && live.phase !== 'countdown' && live.phase !== 'armed' && (
+        <div className="halves" style={{ gridTemplateColumns: `${Math.max(18, Math.min(82, tug))}fr ${Math.max(18, Math.min(82, 100 - tug))}fr` }}>
+          {(['cyan', 'amber'] as const).map((k, i) => <div key={k} style={{ background: HEX[k], color: i ? '#121633' : '#fff' }}><b>{m === 'tug_of_war' ? '' : live.hits.filter((h) => h.outcome === 'hit' && h.player === i + 1).length}</b><span>{name(i, k)}</span></div>)}
+        </div>)}
+      {run && left != null && !['survival', 'all_out', 'route'].includes(m) && <div className="time" style={{ transform: `scaleX(${left / total})` }} />}
+      <header><span>{duel ? '' : here[0].name}</span>{m === 'survival' && run && <span className="lives" aria-label={`${live.survivalLives} lives left`}>{[1, 2, 3].map((n) => <i key={n} data-on={n <= live.survivalLives || undefined} />)}</span>}</header>
+      {(!duel || !run) && <div className="now"><strong data-long={big.length > 3 || undefined} style={big.length > 6 ? { fontSize: `min(${Math.floor(150 / big.length)}vw, 130px)` } : undefined}>{big}</strong><p>{under}</p></div>}
+      {virtual && <Floor pods={pods} line={m === 'tug_of_war'} />}
+      <footer>
+        {m === 'quiz_buzzer' && live.buzzerWinner && <><button className="go" onClick={() => runner.resetBuzzerRound(true)}>Right</button><button className="line" onClick={() => runner.resetBuzzerRound(false)}>Wrong</button></>}
+        <button className="line" onClick={() => void runner.stop(m === 'quiz_buzzer')}>{m === 'quiz_buzzer' ? 'Finish' : 'Stop'}</button>
+      </footer>
+      {m === 'quiz_buzzer' && Object.keys(live.buzzerScores).length > 0 && <ol className="scores">{live.roster.filter((p) => live.buzzerScores[p.id]).map((p) => <li key={p.id}>{name(p.slot - 1, SEATS[(p.slot - 1) % 6])} <b>{live.buzzerScores[p.id]}</b></li>)}</ol>}
+    </div>);
+}
+
+const HEAT = { freezing: ['#1d3bd1', 'Freezing'], cold: ['#0a6c8f', 'Cold'], warm: ['#d97a00', 'Warm'], hot: ['#d6481a', 'Hot'], burning: ['#b51d1d', 'Burning'] } as const;
+// Hotter, colder: the one game where the phone comes with you. The whole screen is the temperature.
+export function Hunt({ pods, virtual, onDone, onStop }: { pods: PodState[]; virtual: boolean; onDone: (n: number, ms: number) => void; onStop: () => void }) {
+  const [queue] = useState(() => pods.map((p) => p.id).sort(() => Math.random() - 0.5));
+  const [found, setFound] = useState(0), [ready, setReady] = useState(false), [r, setR] = useState<HeatReading | null>(null);
+  const now = useRef<HeatReading | null>(null), start = useRef(0), sim = useRef(-88), band = useRef('');
+  const target = queue[found];
+  useEffect(() => { void podManager.turnOffAll(); return () => { void podManager.turnOffAll(); }; }, []);
+  useEffect(() => {
+    if (!ready || !target) return;
+    const t = new PodProximityTracker(); let on = true, ping: ReturnType<typeof setTimeout>;
+    sim.current = -88; band.current = ''; if (virtual) podManager.setVirtualPodRssi(target, -88);
+    const poll = async () => { const v = await podManager.readRssi(target).catch(() => null); if (!on || v == null) return; const n = t.push(v); now.current = n; setR(n);
+      if (n.band !== band.current) { band.current = n.band; say(HEAT[n.band][1]); } };
+    const id = setInterval(poll, 320); void poll();
+    const beat = () => { if (now.current) audioCues.sonarPing(settings.sound, now.current.proximityPct); ping = setTimeout(beat, now.current?.pingIntervalMs ?? 1100); };
+    ping = setTimeout(beat, 500);
+    const off = podManager.onTap((e) => { if (e.podId !== target) return; audioCues.finish(settings.sound); void podManager.setColor(target, POD_COLORS.green.rgb, 'green', false);
+      setTimeout(() => void podManager.turnOff(target), 900); now.current = null; setR(null);
+      if (found + 1 === queue.length) onDone(queue.length, Date.now() - start.current); else { say(`Found it. ${queue.length - found - 1} to go`); setFound(found + 1); } });
+    return () => { on = false; clearInterval(id); clearTimeout(ping); off(); };
+  }, [ready, target]);
+  if (!ready) return <div className="play" style={{ background: '#0a6c8f' }}><div className="now"><strong data-long>Hide them</strong><p>Put {pods.length} {pods.length === 1 ? 'pod' : 'pods'} around the house. Their lights are off.</p></div><footer><button className="go" onClick={() => { start.current = Date.now(); setReady(true); say('Hunt'); }}>Start the hunt</button><button className="line" onClick={onStop}>Stop</button></footer></div>;
+  const deaf = !virtual && !Capacitor.isNativePlatform();
+  const [bg, word] = r ? HEAT[r.band] : ['#1d3bd1', deaf ? 'No signal' : 'Listening'];
+  return (
+    <div className="play" style={{ background: bg, transition: 'background .4s' }}>
+      <header><span>{found} of {queue.length} found</span></header>
+      <div className="now"><strong data-long style={{ fontSize: 'min(24vw,104px)' }}>{word}</strong><p>{r?.trend === 'warmer' ? 'Getting warmer' : r?.trend === 'colder' ? 'Getting colder' : deaf ? 'Browsers cannot measure how close a pod is. Play this one in the Android app.' : 'Keep moving'}</p></div>
+      <div className="heat" aria-hidden="true"><i style={{ height: `${r?.proximityPct ?? 0}%` }} /></div>
+      <footer>{virtual ? <><button className="go" onClick={() => { sim.current += 9; podManager.setVirtualPodRssi(target, sim.current); if (sim.current > -46) podManager.simulateTap(target); }}>Step closer</button><button className="line" onClick={() => { sim.current -= 9; podManager.setVirtualPodRssi(target, sim.current); }}>Step away</button></>
+        : <button className="line" onClick={() => { void podManager.setColor(target, POD_COLORS.white.rgb, 'white', false); setTimeout(() => void podManager.turnOff(target), 1000); }}>Give us a flash</button>}<button className="line" onClick={onStop}>Stop</button></footer>
+    </div>);
+}

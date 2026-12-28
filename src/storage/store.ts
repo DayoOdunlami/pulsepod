@@ -4,13 +4,14 @@ import type {
   DrillConfig,
   SessionRecord,
 } from '../domain/drills';
+import { pack, unpack, type Packed } from './pack';
 
-const CUSTOM_DRILLS_KEY = 'pulsepod.customDrills.v1';
-const SESSIONS_KEY = 'pulsepod.sessions.v1';
-const THEME_KEY = 'pulsepod.theme.v1';
-const ATHLETES_KEY = 'pulsepod.athletes.v1';
-const ACTIVE_ATHLETE_KEY = 'pulsepod.activeAthlete.v1';
-const FORMATION_KEY = 'pulsepod.formation.v1';
+const CUSTOM_DRILLS_KEY = 'lumo.customDrills.v1';
+const SESSIONS_KEY = 'lumo.sessions.v1';
+const THEME_KEY = 'lumo.theme.v1';
+const ATHLETES_KEY = 'lumo.athletes.v1';
+const ACTIVE_ATHLETE_KEY = 'lumo.activeAthlete.v1';
+const FORMATION_KEY = 'lumo.formation.v1';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -154,49 +155,72 @@ export function deleteCustomDrill(drillId: string): DrillConfig[] {
   return next;
 }
 
+let runs: SessionRecord[] | null = null;
+
 export function loadSessions(): SessionRecord[] {
+  if (runs) return runs;
   try {
-    const raw = localStorage.getItem(SESSIONS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return (parsed as SessionRecord[]).map((s) => ({
-      ...s,
-      athleteId: s.athleteId ?? DEFAULT_ATHLETE.id,
-      athleteName: s.athleteName ?? DEFAULT_ATHLETE.name,
-      stats: {
-        ...s.stats,
-        firstHalfAvgMs: s.stats.firstHalfAvgMs ?? null,
-        secondHalfAvgMs: s.stats.secondHalfAvgMs ?? null,
-        fatigueDeltaMs: s.stats.fatigueDeltaMs ?? null,
-        leftAvgMs: s.stats.leftAvgMs ?? null,
-        rightAvgMs: s.stats.rightAvgMs ?? null,
-      },
-    }));
+    const raw = JSON.parse(localStorage.getItem(SESSIONS_KEY) || '[]');
+    runs = Array.isArray(raw) ? (raw as Packed[]).map(unpack) : [];
   } catch {
-    return [];
+    runs = [];
+  }
+  return runs;
+}
+
+/** Returns false when the phone would not store it. The runs stay on screen until the app closes. */
+function keepSessions(next: SessionRecord[]): boolean {
+  runs = next;
+  try {
+    localStorage.setItem(SESSIONS_KEY, JSON.stringify(next.map(pack)));
+    return true;
+  } catch {
+    return false;
   }
 }
 
-export function saveSession(session: SessionRecord): SessionRecord[] {
-  const existing = loadSessions();
-  const next = [session, ...existing].slice(0, 150);
-  try {
-    localStorage.setItem(SESSIONS_KEY, JSON.stringify(next));
-  } catch {
-    // ignore
-  }
-  return next;
+export function saveSession(session: SessionRecord): { sessions: SessionRecord[]; saved: boolean } {
+  const saved = keepSessions([session, ...loadSessions()]);
+  return { sessions: loadSessions(), saved };
 }
 
 export function deleteSession(sessionId: string): SessionRecord[] {
-  const next = loadSessions().filter((s) => s.id !== sessionId);
+  keepSessions(loadSessions().filter((s) => s.id !== sessionId));
+  return loadSessions();
+}
+
+// ---------------- Backup ----------------
+
+export function makeBackup(): string {
+  return JSON.stringify({ app: 'lumo', v: 1, at: new Date().toISOString(), people: loadAthletes(), games: loadCustomDrills(), runs: loadSessions().map(pack) });
+}
+
+/** Adds what the backup has and this phone does not. Never removes or replaces anything. */
+export function restoreBackup(text: string): { runs: number; people: number; games: number } {
+  let b: { app?: string; v?: number; people?: AthleteProfile[]; games?: DrillConfig[]; runs?: Packed[] };
   try {
-    localStorage.setItem(SESSIONS_KEY, JSON.stringify(next));
+    b = JSON.parse(text);
   } catch {
-    // ignore
+    throw new Error('That file is not a Lumo backup.');
   }
-  return next;
+  if (b?.app !== 'lumo' || !Array.isArray(b.runs) || !Array.isArray(b.people) || !Array.isArray(b.games)) throw new Error('That file is not a Lumo backup.');
+  if (b.v !== 1) throw new Error('That backup is from a newer Lumo. Update this one first.');
+  const missing = <T extends { id: string }>(theirs: T[], ours: { id: string }[]) => theirs.filter((x) => !ours.some((o) => o.id === x.id));
+  let fresh: SessionRecord[];
+  try {
+    fresh = missing(b.runs, loadSessions()).map(unpack);
+  } catch {
+    throw new Error('That backup is damaged, so nothing was changed.');
+  }
+  const people = missing(b.people, loadAthletes()), games = missing(b.games, loadCustomDrills());
+  const before = loadSessions();
+  if (fresh.length && !keepSessions([...fresh, ...before].sort((x, y) => y.finishedAt - x.finishedAt))) {
+    runs = before;
+    throw new Error('There is not enough room on this phone for that backup.');
+  }
+  if (people.length) localStorage.setItem(ATHLETES_KEY, JSON.stringify([...loadAthletes(), ...people]));
+  if (games.length) localStorage.setItem(CUSTOM_DRILLS_KEY, JSON.stringify([...loadCustomDrills(), ...games]));
+  return { runs: fresh.length, people: people.length, games: games.length };
 }
 
 export interface DrillPersonalBest {

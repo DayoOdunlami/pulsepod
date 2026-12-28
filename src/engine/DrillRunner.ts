@@ -73,7 +73,18 @@ export interface LiveSessionState {
   tugFrontier: number;
   tugTotal: number;
   finishedSession: SessionRecord | null;
+  /** The pods this game started with. */
+  roster: { id: string; slot: number; name: string }[];
+  /** Numbers of pods that dropped out during this game. */
+  dropped: number[];
+  /** The latest drop, for the caller to say. Outlives the game when the drop ended it. */
+  dropNote: { at: number; text: string; ended: boolean } | null;
 }
+
+/** How many pods each game needs to still make sense. */
+const FEWEST: Partial<Record<DrillConfig['mode'], number>> = {
+  route: 2, color_hunt: 2, home_base: 2, memory_sequence: 2, versus_2p: 2, quiz_buzzer: 2, hot_potato: 2, tug_of_war: 2,
+};
 
 function makeHitId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -98,6 +109,9 @@ export class DrillRunner {
   private timers = new Set<ReturnType<typeof setTimeout>>();
   private tickInterval: ReturnType<typeof setInterval> | null = null;
   private unsubTap: (() => void) | null = null;
+  private unsubPods: (() => void) | null = null;
+  private present = new Map<string, number>();
+  private routeAt = 0;
 
   private sessionStartedAt = 0;
   private roundStartedPerfMs = 0;
@@ -138,8 +152,10 @@ export class DrillRunner {
   async start(drill: DrillConfig, options: StartDrillOptions = {}): Promise<void> {
     await this.stop(false);
 
+    this.manager.holdNumbers(true);
     const pods = this.manager.getPods();
     if (pods.length < drill.minPods) {
+      this.manager.holdNumbers(false);
       throw new Error(
         `"${drill.name}" needs at least ${drill.minPods} connected pod${drill.minPods > 1 ? 's' : ''} (currently ${pods.length}).`
       );
@@ -153,6 +169,7 @@ export class DrillRunner {
     this.homeBaseExpectHome = true;
     this.timedSumMs = 0;
     this.timedCount = 0;
+    this.routeAt = 0;
     this.memorySequence = [];
     this.memoryInputIdx = 0;
     this.memoryMaxCompleted = 0;
@@ -173,10 +190,14 @@ export class DrillRunner {
       cuePromptColor: startMode === 'on_hit' ? 'white' : null,
       survivalLives: this.survivalLives,
       survivalWindowMs: this.survivalWindowMs,
+      roster: pods.map(({ id, slot, name }) => ({ id, slot, name })),
     };
+    this.present = new Map(pods.map((p) => [p.id, p.slot]));
+    this.unsubPods = this.manager.onPodsChanged((now) => this.watchPods(now));
     this.emit();
 
     await this.manager.turnOffAll();
+    if (this.state.drill !== drill) return;
     this.unsubTap = this.manager.onTap((ev) => this.handleTap(ev));
 
     if (startMode === 'on_hit') {
@@ -201,10 +222,7 @@ export class DrillRunner {
 
     this.clearAllTimers();
     this.activeCues.clear();
-    if (this.unsubTap) {
-      this.unsubTap();
-      this.unsubTap = null;
-    }
+    this.unlisten();
 
     await this.manager.turnOffAll().catch(() => {});
 
@@ -213,12 +231,102 @@ export class DrillRunner {
       return;
     }
 
-    this.state = this.emptyState();
+    this.manager.holdNumbers(false);
+    this.state = { ...this.emptyState(), dropNote: this.state.dropNote?.ended ? this.state.dropNote : null };
+    this.emit();
+  }
+
+  private unlisten(): void {
+    this.unsubTap?.();
+    this.unsubPods?.();
+    this.unsubTap = this.unsubPods = null;
+  }
+
+  // ---------------- Pods dropping out ----------------
+
+  private watchPods(now: PodState[]): void {
+    const here = new Set(now.filter((p) => p.connected).map((p) => p.id));
+    const gone = [...this.present].filter(([id]) => !here.has(id));
+    for (const p of now) if (here.has(p.id)) this.present.set(p.id, p.slot);
+    for (const [id] of gone) this.present.delete(id);
+    for (const [id, slot] of gone) this.podDropped(id, slot);
+  }
+
+  /** A pod has gone. Say so, then hand its job to a pod that is still here. */
+  private podDropped(id: string, slot: number): void {
+    const drill = this.state.drill;
+    if (!drill || !['armed', 'countdown', 'running', 'resting'].includes(this.state.phase)) return;
+    const left = this.present.size;
+    const ended = left < (FEWEST[drill.mode] ?? 1);
+    this.state.dropped = [...this.state.dropped, slot];
+    this.state.dropNote = { at: Date.now(), ended, text: `Pod ${slot} has dropped${ended ? '. Not enough pods to carry on' : ''}` };
+    if (ended) {
+      void this.stop(drill.mode === 'quiz_buzzer');
+      return;
+    }
+
+    const cue = this.activeCues.get(id);
+    if (cue?.timeoutId) {
+      clearTimeout(cue.timeoutId);
+      this.timers.delete(cue.timeoutId);
+    }
+    this.activeCues.delete(id);
+    if (this.state.phase !== 'running') return this.emit();
+
+    switch (drill.mode) {
+      case 'speed_reflex':
+        if (cue) this.scheduleNext(() => this.spawnSpeedReflexCues());
+        break;
+      case 'route':
+        if (cue) this.scheduleNext(() => this.spawnRouteCue());
+        break;
+      case 'go_no_go':
+        if (cue) this.scheduleNext(() => this.spawnGoNoGoCue());
+        break;
+      case 'home_base':
+        if (cue) this.scheduleNext(() => this.spawnHomeBaseCue());
+        break;
+      case 'survival':
+        if (cue) this.scheduleNext(() => this.spawnSurvivalCue());
+        break;
+      case 'hot_potato':
+        if (cue) this.passHotPotato();
+        break;
+      case 'versus_2p':
+        if (cue) this.scheduleNext(() => this.spawnVersusPlayerCue(cue.role === 'p1' ? 1 : 2));
+        break;
+      case 'color_hunt':
+        if (cue?.role === 'target') {
+          this.clearActiveCuesOnly();
+          void this.manager.turnOffAll();
+          this.scheduleNext(() => this.spawnColorHuntWave());
+        }
+        break;
+      case 'all_out':
+        this.allOutRemaining.delete(id);
+        if (this.allOutRemaining.size === 0) return this.completeRound();
+        break;
+      case 'tug_of_war': {
+        // Won already, and only waiting for the lights to finish.
+        if (this.tugFrontier <= 0 || this.tugFrontier >= this.state.tugTotal) break;
+        const wasP1 = this.manager.getPods().filter((p) => p.connected && p.slot < slot).length < this.tugFrontier;
+        // Losing a pod never wins or loses the game for anyone.
+        this.tugFrontier = Math.max(1, Math.min(left - 1, this.tugFrontier - (wasP1 ? 1 : 0)));
+        return this.renderTugOfWarBoard();
+      }
+      case 'memory_sequence':
+        if (!this.memorySequence.includes(id)) break;
+        for (const t of this.timers) clearTimeout(t);
+        this.timers.clear();
+        this.memorySequence = this.memorySequence.map((p) => (p === id ? pickRandom([...this.present.keys()]) : p));
+        return this.playMemorySequence();
+    }
     this.emit();
   }
 
   dismissFinished(): void {
     if (this.state.phase === 'finished') {
+      this.manager.holdNumbers(false);
       this.state = this.emptyState();
       this.emit();
     }
@@ -280,6 +388,9 @@ export class DrillRunner {
     switch (drill.mode) {
       case 'speed_reflex':
         this.spawnSpeedReflexCues();
+        break;
+      case 'route':
+        this.spawnRouteCue();
         break;
       case 'go_no_go':
         this.spawnGoNoGoCue();
@@ -389,10 +500,7 @@ export class DrillRunner {
 
     this.clearAllTimers();
     this.activeCues.clear();
-    if (this.unsubTap) {
-      this.unsubTap();
-      this.unsubTap = null;
-    }
+    this.unlisten();
     void this.manager.turnOffAll();
 
     const stats = computeSessionStats(this.state.hits, this.memoryMaxCompleted);
@@ -405,7 +513,8 @@ export class DrillRunner {
       athleteName: this.activeAthlete.name,
       startedAt: this.sessionStartedAt,
       finishedAt: Date.now(),
-      podCount: this.manager.getPods().length,
+      podCount: this.state.roster.length,
+      dropped: this.state.dropped.length || undefined,
       transportKind: this.manager.getTransportKind(),
       hits: [...this.state.hits],
       stats,
@@ -494,6 +603,24 @@ export class DrillRunner {
     }
 
     this.state.cuePrompt = desired > 1 ? `TAP ${desired} ACTIVE PODS` : 'TAP THE LIT POD';
+    this.emit();
+  }
+
+  /** Lights pods in a fixed order, round and round, until the target number of hits. */
+  private spawnRouteCue(): void {
+    const drill = this.state.drill;
+    if (!drill || this.state.phase !== 'running') return;
+    const pods = this.manager.getPods().filter((p) => p.connected);
+    const own = (drill.route ?? []).filter((n) => this.state.roster.some((r) => r.slot === n));
+    const order = own.length > 1 ? own : this.state.roster.map((r) => r.slot);
+    let pod: PodState | undefined;
+    for (let i = 0; i < order.length && !pod; i++) {
+      pod = pods.find((p) => p.slot === order[this.routeAt % order.length]);
+      if (!pod) this.routeAt++;
+    }
+    pod ??= pods[0];
+    if (!pod) return;
+    this.lightPod(pod, drill.targetColors[0] ?? 'green', 'target', true);
     this.emit();
   }
 
@@ -605,8 +732,13 @@ export class DrillRunner {
     const pods = this.manager.getPods().filter((p) => p.connected);
     if (pods.length === 0) return;
 
-    const nextPod = pickRandom(pods);
-    this.memorySequence.push(nextPod.id);
+    this.memorySequence.push(pickRandom(pods).id);
+    this.playMemorySequence();
+  }
+
+  private playMemorySequence(): void {
+    const drill = this.state.drill;
+    if (!drill) return;
     this.memoryInputIdx = 0;
     this.memoryLocked = true;
 
@@ -754,7 +886,7 @@ export class DrillRunner {
       }
       audioCues.countdownTick(drill.soundEnabled);
       const nextGap = Math.max(140, Math.min(700, Math.round(left * 0.08)));
-      if (left < 3200 && this.hotPotatoPodId) {
+      if (left < 3200 && this.hotPotatoPodId && this.activeCues.has(this.hotPotatoPodId)) {
         void this.manager.setColor(this.hotPotatoPodId, POD_COLORS.red.rgb, 'red', true);
       }
       this.schedule(schedulePulse, nextGap);
@@ -1035,6 +1167,10 @@ export class DrillRunner {
       case 'speed_reflex':
         this.scheduleNext(() => this.spawnSpeedReflexCues());
         break;
+      case 'route':
+        this.routeAt++;
+        this.scheduleNext(() => this.spawnRouteCue());
+        break;
       case 'go_no_go':
         this.scheduleNext(() => this.spawnGoNoGoCue());
         break;
@@ -1222,6 +1358,9 @@ export class DrillRunner {
       tugFrontier: 0,
       tugTotal: 0,
       finishedSession: null,
+      roster: [],
+      dropped: [],
+      dropNote: null,
     };
   }
 

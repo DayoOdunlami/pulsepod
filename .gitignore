@@ -1,9 +1,7 @@
-node_modules/
-dist/
-.vite/
-*.local
-.DS_Store
-ios/App/Pods/
-android/.gradle/
-android/app/build/
-android/build/
+node_modules
+dist
+*.log
+android/.gradle
+android/app/build
+android/local.properties
+dist-demo

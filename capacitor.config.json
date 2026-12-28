@@ -1,0 +1,19 @@
+{
+  "appId": "uk.flourishworks.lumo",
+  "appName": "Lumo",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#121633"
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK"
+    },
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "resetWhenUpdate": true,
+      "statsUrl": "",
+      "appReadyTimeout": 10000
+    }
+  }
+}

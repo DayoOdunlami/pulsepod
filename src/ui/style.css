@@ -1,0 +1,63 @@
+@import '@fontsource/big-shoulders-display/latin-900.css';
+@import '@fontsource/hanken-grotesk/latin-400.css';
+@import '@fontsource/hanken-grotesk/latin-700.css';
+/* Tokens. A look only decides what a poster's colours are used for; the structure never changes. */
+:root { --sun:#ffd91a; --night:#121633; --top:var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); --foot:var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)); color-scheme:light; font:400 17px/1.45 'Hanken Grotesk',sans-serif }
+.app, article { --ground:var(--bg); --ink:var(--on) }
+[data-look=night] :is(.app, article) { --ground:#0c0d14; --ink:var(--tint) }
+[data-look=night] article + article, [data-look=day] article + article { border-left:2px solid }
+[data-look=day] :is(.app, article) { --ground:#fff; --ink:var(--deep) }
+* { box-sizing:border-box; margin:0; min-width:0; -webkit-tap-highlight-color:transparent }
+html, body { height:100%; background:var(--night); overscroll-behavior:none }
+button, input { font:inherit; color:inherit } button { border:0; background:none; cursor:pointer; min-height:48px }
+:focus-visible { outline:3px solid var(--ink); outline-offset:2px } .bar :focus-visible, .sheet :focus-visible { outline-color:#6f86ff }
+h1, h2, h3, .go, .now strong, .halves b, .bar .go { font-family:'Big Shoulders Display',sans-serif; font-weight:900; line-height:.92; text-wrap:balance }
+.app { height:100dvh; max-width:480px; margin:auto; position:relative; overflow:hidden; display:flex; flex-direction:column; background:var(--ground); color:var(--ink); transition:background .25s }
+.go { background:var(--sun); color:var(--night); border-radius:6px; font-size:32px; min-height:64px; padding:0 24px } .go:disabled { opacity:.75 }
+.line { border:2px solid currentColor; border-radius:6px; padding:0 18px; font-weight:700 } .text { font-weight:700; text-decoration:underline; text-underline-offset:4px; padding:0 8px }
+button:active { transform:scale(.97) }
+
+nav { display:flex; gap:20px; padding:calc(10px + var(--top)) 24px 0; font-weight:700; flex:none } nav button { padding:0; opacity:.75; border-bottom:4px solid transparent } nav [aria-current] { opacity:1; border-color:currentColor } .every { margin-left:auto }
+.deck { flex:1; display:flex; overflow:auto hidden; scroll-snap-type:x mandatory; scrollbar-width:none; outline-offset:-4px } .deck::-webkit-scrollbar { display:none }
+article { overflow:hidden; flex:0 0 calc(100% - 26px); scroll-snap-align:start; display:flex; flex-direction:column; padding:14px 24px 16px; background:var(--ground); color:var(--ink) } .end { flex:0 0 26px }
+article h1 { font-size:clamp(64px,21vw,104px); line-height:.9; padding-bottom:8px } article p { font-size:19px; max-width:17em }
+article svg { overflow:visible; flex:1; min-height:0; width:100%; margin:8px 0 } .foot { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; font-weight:700 }
+.bar { flex:none; display:grid; grid-template-columns:1fr 1.25fr 1fr; align-items:center; gap:8px; background:var(--night); color:#fff; padding:10px 12px calc(10px + var(--foot)); font-weight:700; font-size:15px }
+.bar button:not(.go) { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; min-height:68px; overflow:hidden; white-space:nowrap } .bar .go { min-height:68px; font-size:42px; padding:0 8px }
+.bar [data-wide] { font-size:30px }
+.tray { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; max-width:62px; min-height:26px; align-items:center } .tray i { width:11px; height:11px; border-radius:50%; background:#fff } .tray [data-low] { background:#ff6b57 } .tray .none { width:22px; height:22px; background:none; border:3px dashed #aab2e6 }
+.faces { display:flex } .faces i { font-style:normal; width:26px; height:26px; border-radius:50%; background:#fff; color:var(--night); display:grid; place-items:center; font-size:14px; margin-left:-6px; border:2px solid var(--night) } .faces i:first-child { margin:0 }
+.toast { position:absolute; inset:auto 16px 110px; background:#fff; color:#a01515; padding:14px 18px; border-radius:6px; font-weight:700 }
+
+.play, .result { flex:1; min-height:0; display:flex; flex-direction:column; padding:calc(18px + var(--top)) 24px calc(20px + var(--foot)); position:relative; color:var(--ink) }
+[data-look] .play[style] { color:#fff }
+.play header, .result header { display:flex; justify-content:space-between; font-weight:700; font-size:20px; min-height:28px; z-index:1 }
+.time { position:absolute; inset:0 0 auto; height:calc(12px + var(--top)); background:var(--sun); transform-origin:left }
+.now { flex:1; min-height:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; z-index:1; overflow-wrap:anywhere } .now strong { font-size:min(74vw,52vh,340px); line-height:.8; font-variant-numeric:tabular-nums } .now [data-long] { font-size:min(30vw,130px) } .now p { font-size:24px; font-weight:700; margin-top:20px; min-height:1.4em }
+[data-virtual] .now strong:not([data-long]) { font-size:min(38vw,22vh,170px) }
+.play footer, .result footer { display:flex; gap:12px; margin-top:16px; z-index:1 } footer button { flex:1; min-height:64px } footer .line { flex:0 1 auto } .play footer .line { background:var(--night); color:#fff; border-color:#fff }
+.lives { display:flex; gap:8px } .lives i { width:24px; height:24px; border-radius:50%; border:4px solid } .lives [data-on] { background:currentColor }
+.halves { position:absolute; inset:0; display:grid; transition:grid-template-columns .2s } .halves div { display:flex; flex-direction:column; align-items:center; padding-top:22%; font-weight:700; font-size:20px } .halves b { font-size:150px }
+.play:has(.halves) .floor { margin-top:auto }
+.scores { list-style:none; padding:0; display:flex; flex-wrap:wrap; gap:6px 18px; font-weight:700; order:-1; margin-top:34px } .scores b { font-size:22px }
+.heat { position:absolute; inset:0 0 0 auto; width:14px; background:#0003; display:flex; align-items:flex-end } .heat i { width:100%; background:#fff; transition:height .3s }
+.floor { position:relative; width:100%; aspect-ratio:1/.86; max-height:46vh; flex:none; z-index:1 } .pod { position:absolute; width:68px; height:68px; margin:-34px; border-radius:50%; background:#1b1f38; color:#fff; border:4px solid #fff; font:900 26px 'Big Shoulders Display'; touch-action:none; user-select:none } .pod[data-lit] { color:var(--night); border-color:var(--night); box-shadow:0 0 0 4px #fff }
+
+.floor[data-tight] .pod { width:50px; height:50px; margin:-25px }
+.result h1 { font-size:clamp(64px,20vw,96px); margin-top:10px } .result [data-num] { font-size:clamp(100px,32vw,150px) } .lead { font-weight:700; font-size:19px; margin-top:12px } .picture { flex:1; min-height:0; width:100%; margin:14px 0 } .picture text { font-family:'Hanken Grotesk' } .notes { list-style:none; padding:0 } .notes li { padding:8px 0; border-top:2px solid; font-weight:700 } .result footer { margin-top:auto; padding-top:14px }
+
+.veil { position:absolute; inset:0; background:#05071acc; z-index:5; display:flex; align-items:flex-end } .sheet { --ink:var(--night); background:#fff; color:var(--night); width:100%; max-height:calc(94% - var(--top)); overflow:auto; border-radius:14px 14px 0 0; padding:0 22px calc(28px + var(--foot)); outline:0; animation:up .22s cubic-bezier(.2,.8,.2,1) } @keyframes up { from { transform:translateY(40px); opacity:0 } }
+.sheet>header { position:sticky; top:0; background:#fff; display:flex; justify-content:space-between; align-items:center; padding:18px 0 12px; z-index:2 } h2 { font-size:42px } h3 { font-size:28px; margin:30px 0 8px } .sheet>.go { width:100%; margin:6px 0 10px } .sheet p { margin:6px 0 }
+.bad { color:#a01515; font-weight:700 } .good { color:#086b3a; font-weight:700 } fieldset { border:0; padding:0; margin:18px 0 } legend { font-weight:700; margin-bottom:8px }
+.picks, .people { display:flex; flex-wrap:wrap; gap:8px } .picks button, .people button { border:2px solid #7a81a8; border-radius:6px; padding:0 16px; font-weight:700 } .people button { font:900 30px 'Big Shoulders Display'; min-height:60px } .people small { font:700 14px 'Hanken Grotesk'; margin-left:10px } [aria-pressed=true] { background:var(--night); border-color:var(--night)!important; color:#fff }
+.sheet form { display:flex; gap:8px; margin-top:16px } input { flex:1; min-height:52px; border:2px solid #7a81a8; border-radius:6px; padding:0 14px } input::placeholder { color:#555c80 }
+.sheet .floor { background:#1d3bd1; border-radius:8px; margin:12px 0; max-height:300px } .pair { display:flex; gap:8px } .pair > * { flex:1 }
+.rows { list-style:none; padding:0; margin:14px 0 } .rows li { display:flex; align-items:center; gap:12px; border-bottom:2px solid #d9dcec; min-height:58px } .rows b { font:900 30px 'Big Shoulders Display'; width:24px } .rows span { flex:1 } small { display:block } .rows small { color:#086b3a; font-weight:700 }
+.wall, .grid { display:grid; grid-template-columns:1fr 1fr; gap:8px } figure, .grid button { background:var(--ground); color:var(--ink); border-radius:6px; padding:12px; text-align:left; display:flex; flex-direction:column; justify-content:flex-end; min-height:120px } figcaption b, .grid b { font:900 28px/1 'Big Shoulders Display'; display:block } figcaption span, .grid span { font-size:14px } .grid svg { height:92px; align-self:flex-start } .grid [aria-current] { outline:4px solid var(--sun); outline-offset:-4px }
+details { margin-top:20px } summary { min-height:48px; font-weight:700; cursor:pointer } .bin { position:absolute; z-index:6; bottom:calc(8px + var(--foot)); left:16px; color:#a01515 }
+@media (max-height:680px) { article h1 { font-size:58px } article p { font-size:17px } .pod { width:56px; height:56px; margin:-28px } }
+@media (min-width:600px) { .app { height:min(100dvh,900px); margin-block:max(0px,calc((100dvh - 900px)/2)); border-radius:20px } }
+@media (prefers-reduced-motion:reduce) { *, *::before { animation:none!important; transition:none!important } }
+
+.file { display:grid; place-items:center; text-align:center; cursor:pointer } .file input { position:absolute; width:1px; height:1px; opacity:0 } .file:focus-within { outline:3px solid currentColor; outline-offset:3px }
+.bar [data-new] { position:relative } .bar [data-new]::after { content:''; position:absolute; top:6px; right:10px; width:13px; height:13px; border-radius:50%; background:#5dffb0; box-shadow:0 0 0 3px #121633 }

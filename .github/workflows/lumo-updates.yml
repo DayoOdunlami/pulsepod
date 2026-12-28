@@ -1,0 +1,27 @@
+name: Lumo update
+# Every push to lumo is tested, packed and put on the lumo-updates branch, where the app looks for it.
+# PulsePod's own updates come from main and GitHub Pages, and are not touched.
+on:
+  push: { branches: [lumo], paths-ignore: ['docs/**', '**.md'] }
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: lumo-updates }
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run site
+      - name: Publish
+        run: |
+          git config user.name github-actions && git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git fetch origin lumo-updates && git worktree add ../out FETCH_HEAD || git worktree add --orphan -b lumo-updates ../out
+          cp dist/lumo-*.zip dist/update.json ../out/
+          cd ../out && ls -t lumo-*.zip | tail -n +11 | xargs -r rm
+          git add -A && git commit -m "Lumo $(node -p "require('./update.json').version")" && git push origin HEAD:refs/heads/lumo-updates

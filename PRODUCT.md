@@ -1,26 +1,28 @@
-# PulsePod — Product North Star
+# Lumo
 
-## Who it is for
-Solo athletes, coaches, physios, and parents/kids who already own BlazePod® hardware and refuse to pay a recurring subscription to unlock basic custom drills, athlete tracking, or their own reaction data.
+**For:** a family playing together, and one person training hard, with the same set of pods.
+**Job:** from picking up the phone to the first light in two presses, then nobody needs to look at the phone.
+**Worked if:** the children start a game without help, and Dayo reaches for it over the BlazePod app.
+**Never:** paywalls, accounts you must have to play, setup before play, a screen full of statistics during play.
 
-## The job
-Go from picking up your pods to running a high-intensity, millisecond-accurate reflex drill in under 15 seconds, with instant readable feedback from 3 metres away and coaching-grade analytics you own outright.
+## How it hangs together
 
-## What makes PulsePod better than the official BlazePod app
-1. **Zero paywalls, zero accounts, 100% offline.** Custom drills, multi-player modes, athlete profiles, full history, and raw CSV export are free forever and stored locally.
-2. **Start on Hit + Hands-Free Flow.** Walk away from your phone, get in stance, and tap any lit pod to start the drill — no sprinting back from the screen.
-3. **Court-Readable Live & Finish Mode.** Oversized tabular numerals legible from 3 metres across a court or gym floor (solving the #1 BlazePod UI complaint).
-4. **Coaching Intelligence, not just raw averages.** Every run tracks your **Personal Best (PB)** per drill, **First-Half vs Second-Half Fatigue Split**, and **Left vs Right Side Asymmetry** (critical for boxing, squash, football, and rehab).
-5. **Spatial Arena Layouts.** Match the on-screen pod positions to your real physical setup (Arc, Wall Grid, Court Box, Shuttle Line, Home Base Star) with tactile hit-pop feedback and streak audio.
-6. **Hardware-First Portability.** One codebase ships as both an installable offline PWA (Web Bluetooth + Virtual Simulator) and a native iOS/Android app (Capacitor CoreBluetooth / Android BLE).
+- **One ribbon.** Every drill and game is a poster you swipe through. Train and Games are places along it, not modes. Saved games of your own come first.
+- **The bottom bar is not navigation.** It holds the three things a game needs: Pods, Go, People.
+- **Setup comes to you.** Go turns into Connect or Add 2 when pods are missing. The Pods room holds everything about the kit: add, remove, charge, number, map, test, brightness, updates.
+- **People hold the past.** Results live with whoever made them, on the wall.
+- **Rules live in the game.** There is no separate builder. Change any game, name it, keep it.
 
-## Non-negotiables
-- Hardware reaction milliseconds from the pod (`50c9727e-...` bytes 1–4) always take precedence over client clock when valid.
-- Emergency **Stop & All Pods Off** is always one tap (or `Esc`) away during any active session.
-- Works 100% offline with zero cloud lock-in; users own their history via one-click CSV export.
-- Respects `prefers-reduced-motion` and keeps visual flashes calm and readable.
+## The floor: BlazePod's own app
 
-## Target metrics (sign it worked)
-- Time from app open to first live light cue (pods already connected): **< 5 seconds** (2 taps).
-- Screen readability during and after a drill from **3 metres** on a phone propped against a wall.
-- Zero subscription walls, zero logins, zero latency jitter on millisecond counters.
+| BlazePod app | Lumo |
+| --- | --- |
+| Random, Focus, Home Base, All at once, Sequence | Light chaser, Red light and Colour call, Home base, Clear the floor, Your route |
+| Create an activity: duration, cycles and rest, lights out, delay | Change rules, on every game |
+| Pods: connect, disconnect, auto connect, light, battery, three brightness levels | All of these, plus numbering by hitting, a floor map and a tap test |
+| Players | People, taking turns or head to head |
+| Working stations (several groups at once) | Not yet |
+| Strikes, pods sorted by distance, a video per drill | Not yet |
+| None | Caller, run picture, Hotter colder, Buzzers, Hot potato, Tug of war |
+
+Sources: BlazePod app user manual and help centre, checked 28 December 2026.

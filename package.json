@@ -1,37 +1,40 @@
 {
-  "name": "pulsepod",
+  "name": "lumo",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "private": true,
   "type": "module",
+  "license": "GPL-3.0-only",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "cap:sync": "npm run build && npx cap sync",
-    "cap:ios": "npm run build && npx cap sync ios && npx cap open ios",
-    "cap:android": "npm run build && npx cap sync android && npx cap open android"
+    "build": "vite build",
+    "site": "vite build && node scripts/release.mjs",
+    "android": "vite build && cap sync android"
   },
   "dependencies": {
-    "@capacitor-community/bluetooth-le": "^9.0.0",
-    "@capacitor/core": "^9.2.1",
-    "@capgo/capacitor-updater": "^9.1.9",
-    "lucide-react": "^1.96.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "@capacitor-community/bluetooth-le": "8.4.0",
+    "@capacitor-community/text-to-speech": "8.0.2",
+    "@capacitor/android": "8.7.2",
+    "@capacitor/app": "8.1.3",
+    "@capacitor/core": "8.7.2",
+    "@capacitor/filesystem": "8.1.7",
+    "@capacitor/share": "8.0.4",
+    "@capgo/capacitor-updater": "8.54.11",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@capacitor/android": "^9.2.1",
-    "@capacitor/cli": "^8.7.2",
-    "@capacitor/ios": "^9.2.1",
-    "@types/react": "^19.3.4",
-    "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.4.0",
-    "typescript": "^7.1.2",
-    "vite": "^8.4.6",
-    "vite-plugin-pwa": "^2.0.0",
-    "vitest": "^5.1.2"
+    "@capacitor/cli": "8.7.2",
+    "@fontsource/big-shoulders-display": "6.0.1",
+    "@fontsource/hanken-grotesk": "6.0.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "fflate": "0.8.4",
+    "typescript": "5.9.3",
+    "vite": "8.4.6",
+    "vite-plugin-singlefile": "2.3.4",
+    "vitest": "5.1.2"
   }
 }

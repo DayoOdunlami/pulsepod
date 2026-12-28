@@ -14,13 +14,16 @@ export type DrillMode =
   | 'quiz_buzzer'
   | 'hot_potato'
   | 'tug_of_war'
-  | 'hot_cold_radar';
+  | 'hot_cold_radar'
+  | 'route';
 
 export type TransitionMode = 'hit' | 'hit_or_timeout' | 'fixed_tempo';
 export type EndCondition = 'time' | 'hits';
 
 export interface DrillConfig {
   id: string;
+  /** route mode: pod slots in the order they light */
+  route?: number[];
   name: string;
   subtitle: string;
   world?: DrillWorld;
@@ -109,6 +112,8 @@ export interface SessionRecord {
   startedAt: number;
   finishedAt: number;
   podCount: number;
+  /** How many pods dropped out mid game. Such a run is kept but never counts as a best. */
+  dropped?: number;
   transportKind: 'capacitor' | 'web-bluetooth' | 'virtual';
   hits: HitRecord[];
   stats: SessionStats;
@@ -156,6 +161,7 @@ export const MODE_LABELS: Record<DrillMode, { label: string; summary: string; wo
     summary: 'Progressive overload: window shrinks 7% every hit. 3 strikes out.',
     world: 'train',
   },
+  route: { label: 'Your route', summary: 'Pods light in the order you set.', world: 'train' },
   hot_cold_radar: {
     label: 'Hotter & Colder',
     summary: 'Hide pods with lights off. Follow the live Bluetooth radar & sonar ping to find and smack each one!',
@@ -194,6 +200,12 @@ export const MODE_LABELS: Record<DrillMode, { label: string; summary: string; wo
 };
 
 export const PRESET_DRILLS: DrillConfig[] = [
+  {
+    id: 'preset-route', name: 'Your route', subtitle: 'Pods light in the order you set', mode: 'route', isCustom: false,
+    minPods: 2, targetColors: ['green'], distractorColor: 'red', distractorChance: 0, player2Color: 'amber',
+    simultaneousLights: 1, transition: 'hit', lightTimeoutMs: 3000, delayMinMs: 0, delayMaxMs: 0,
+    endCondition: 'hits', durationSec: 60, targetHits: 18, rounds: 1, restSec: 10, soundEnabled: true, voiceEnabled: false,
+  },
   {
     id: 'preset-speed-30',
     name: '30s Speed Reflex',
