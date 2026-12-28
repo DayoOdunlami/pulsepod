@@ -3,7 +3,7 @@ import { CapacitorUpdater } from '@capgo/capacitor-updater';
 
 // Where new versions are published. Set in release.json once the site exists; empty means updates are off.
 const SITE: string = __UPDATE_SITE__;
-export const NATIVE_VERSION = 1; // raise together with release.json when the Android shell itself changes
+export const NATIVE_VERSION = 2; // raise together with release.json when the Android shell itself changes
 export const VERSION = __VERSION__;
 export type Update = { kind: 'none' | 'offline' | 'native' | 'off' } | { kind: 'ready'; version: string; notes: string; file: string; checksum: string };
 
