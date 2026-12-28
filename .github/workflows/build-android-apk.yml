@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -25,7 +28,20 @@ jobs:
       - name: Build Debug APK
         working-directory: android
         run: ./gradlew assembleDebug
+      - name: Rename APK for direct download
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk PulsePod-android.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: pulsepod-android-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: pulsepod-android-apk
+          path: PulsePod-android.apk
+      - name: Publish direct APK download on GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view latest-apk >/dev/null 2>&1; then
+            gh release upload latest-apk PulsePod-android.apk --clobber
+          else
+            gh release create latest-apk PulsePod-android.apk \
+              --title "PulsePod Android APK (Latest)" \
+              --notes "Direct sideloadable Android APK built automatically with Capacitor native BLE for BlazePod lights. On your Pixel/Android phone, tap PulsePod-android.apk to download and install."
+          fi
