@@ -10,24 +10,26 @@
 * { box-sizing:border-box; margin:0; min-width:0; -webkit-tap-highlight-color:transparent }
 html, body { height:100%; background:var(--night); overscroll-behavior:none }
 button, input { font:inherit; color:inherit } button { border:0; background:none; cursor:pointer; min-height:48px }
-:focus-visible { outline:3px solid var(--ink); outline-offset:2px } .bar :focus-visible, .sheet :focus-visible { outline-color:#6f86ff }
-h1, h2, h3, .go, .now strong, .halves b, .bar .go { font-family:'Big Shoulders Display',sans-serif; font-weight:900; line-height:.92; text-wrap:balance }
+:focus-visible { outline:3px solid var(--ink); outline-offset:2px } .tabs :focus-visible, .sheet :focus-visible { outline-color:#6f86ff }
+h1, h2, h3, .go, .now strong, .halves b { font-family:'Big Shoulders Display',sans-serif; font-weight:900; line-height:.92; text-wrap:balance }
 .app { height:100dvh; max-width:480px; margin:auto; position:relative; overflow:hidden; display:flex; flex-direction:column; background:var(--ground); color:var(--ink); transition:background .25s }
 .go { background:var(--sun); color:var(--night); border-radius:6px; font-size:32px; min-height:64px; padding:0 24px } .go:disabled { opacity:.75 }
 .line { border:2px solid currentColor; border-radius:6px; padding:0 18px; font-weight:700 } .text { font-weight:700; text-decoration:underline; text-underline-offset:4px; padding:0 8px }
 button:active { transform:scale(.97) }
 
-nav { display:flex; gap:18px; align-items:center; padding:calc(10px + var(--top)) 24px 0; font-weight:700; flex:none } nav button { padding:0; opacity:.75; border-bottom:4px solid transparent } nav [aria-current] { opacity:1; border-color:currentColor } .every { margin-left:auto }
+.top { display:flex; align-items:center; padding:calc(8px + var(--top)) 12px 0 24px; font-weight:700; flex:none } .who { flex:1; text-align:left; padding:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis } .every { padding:0 10px }
+.quick { display:flex; align-items:center; justify-content:center; min-width:44px; padding:0; position:relative } .quick svg, .tabs svg { width:26px; height:26px; flex:none; margin:0; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round } .quick[aria-pressed=true] { background:none; color:inherit }
+.pods-now { gap:5px; padding:0 10px } .pods-now svg { width:30px; height:30px } .pods-now b { font:900 26px/1 'Big Shoulders Display'; font-variant-numeric:tabular-nums } .pods-now[data-low]::after { content:''; position:absolute; top:7px; right:3px; width:11px; height:11px; border-radius:50%; background:#ff6b57 } .pods-now[data-busy] svg { stroke-dasharray:3 4 }
+.start { flex:none; background:var(--ground); padding:0 24px 12px; display:grid; gap:8px } .start .go { width:100%; font-size:40px; min-height:68px } .news { font-weight:700; text-decoration:underline; text-underline-offset:4px }
+.tabs { flex:none; display:grid; grid-template-columns:repeat(4,1fr); background:var(--night); color:#fff; padding:6px 8px calc(6px + var(--foot)) } .tabs button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-height:58px; padding:0; font-weight:700; font-size:14px; color:#c3caf2; position:relative } .tabs [aria-current] { color:#fff } .tabs [aria-current]::before { content:''; position:absolute; top:-6px; width:44px; height:4px; background:#fff; border-radius:0 0 3px 3px } .tabs [data-new]::after { content:''; position:absolute; top:4px; right:calc(50% - 22px); width:12px; height:12px; border-radius:50%; background:#5dffb0 }
+.sheet.page { flex:1; min-height:0; max-height:none; border-radius:0; animation:none; padding-bottom:28px } .page>header { padding-top:calc(14px + var(--top)) } .page .pods-now { margin-right:-10px }
+.weeks { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:16px 0 4px } .weeks p { font-size:15px } .weeks b { display:block; font:900 46px/.95 'Big Shoulders Display' } .row { display:flex; align-items:center; gap:12px; width:100%; text-align:left; padding:8px 0; min-height:60px } .row i { width:14px; height:38px; border-radius:3px; flex:none } .rows .row b { width:auto; font-size:28px } .rows small[data-way] { color:#4a5078 } .rows small[data-way=better] { color:#086b3a } .older { margin-top:12px }
+.folds { margin-top:28px; border-top:2px solid #d9dcec } .fold > h3:first-of-type { display:none } .fresh { background:#e3f7ea; border-radius:8px; padding:14px 16px; margin-bottom:16px } .fresh h3 { margin-top:0 } .fresh .go { width:100%; margin-top:10px }
 .deck { flex:1; display:flex; overflow:auto hidden; scroll-snap-type:x mandatory; scrollbar-width:none; outline-offset:-4px } .deck::-webkit-scrollbar { display:none }
 article { overflow:hidden; flex:0 0 calc(100% - 26px); scroll-snap-align:start; display:flex; flex-direction:column; padding:14px 24px 16px; background:var(--ground); color:var(--ink) } .end { flex:0 0 26px }
 article h1 { font-size:clamp(64px,21vw,104px); line-height:.9; padding-bottom:8px } article p { font-size:19px; max-width:17em }
 article svg { overflow:visible; flex:1; min-height:0; width:100%; margin:8px 0 } .foot { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; font-weight:700 }
-.bar { flex:none; display:grid; grid-template-columns:1fr 1.25fr 1fr; align-items:center; gap:8px; background:var(--night); color:#fff; padding:10px 12px calc(10px + var(--foot)); font-weight:700; font-size:15px }
-.bar button:not(.go) { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; min-height:68px; overflow:hidden; white-space:nowrap } .bar .go { min-height:68px; font-size:42px; padding:0 8px }
-.bar [data-wide] { font-size:30px }
-.tray { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; max-width:62px; min-height:26px; align-items:center } .tray i { width:11px; height:11px; border-radius:50%; background:#fff } .tray [data-low] { background:#ff6b57 } .tray .none { width:22px; height:22px; background:none; border:3px dashed #aab2e6 }
-.faces { display:flex } .faces i { font-style:normal; width:26px; height:26px; border-radius:50%; background:#fff; color:var(--night); display:grid; place-items:center; font-size:14px; margin-left:-6px; border:2px solid var(--night) } .faces i:first-child { margin:0 }
-.toast { position:absolute; inset:auto 16px 110px; background:#fff; color:#a01515; padding:14px 18px; border-radius:6px; font-weight:700 }
+.toast { position:absolute; inset:auto 16px 170px; background:#fff; color:#a01515; padding:14px 18px; border-radius:6px; font-weight:700 }
 
 .play, .result { flex:1; min-height:0; display:flex; flex-direction:column; padding:calc(18px + var(--top)) 24px calc(20px + var(--foot)); position:relative; color:var(--ink) }
 [data-look] .play[style] { color:#fff }
@@ -60,9 +62,7 @@ details { margin-top:20px } summary { min-height:48px; font-weight:700; cursor:p
 @media (prefers-reduced-motion:reduce) { *, *::before { animation:none!important; transition:none!important } }
 
 .file { display:grid; place-items:center; text-align:center; cursor:pointer } .file input { position:absolute; width:1px; height:1px; opacity:0 } .file:focus-within { outline:3px solid currentColor; outline-offset:3px }
-nav .quick { width:44px; margin-left:-6px; border:0; opacity:1; display:grid; place-items:center; position:relative } .quick svg { width:26px; height:26px; flex:none; margin:0; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round } nav .quick + .quick { margin-left:-14px } .quick[aria-pressed=true] { background:none; color:inherit }
 .play header { align-items:center } .play .quick { width:48px; margin:-10px -10px -10px auto; display:grid; place-items:center } .play .lives { margin-left:auto } .play .lives + .quick { margin-left:12px }
-.quick[data-new]::after { content:''; position:absolute; top:4px; right:2px; width:13px; height:13px; border-radius:50%; background:#5dffb0; box-shadow:0 0 0 3px #121633 }
 .show { background:var(--ground); color:var(--ink); border-radius:8px; padding:16px 18px; margin:12px 0; font-weight:700 } .show>b { font:900 72px/.95 'Big Shoulders Display'; display:block } .show .picture { max-height:220px }
 .trend { width:100%; margin:8px 0; fill:var(--night); overflow:visible } .trend g { cursor:pointer } .plain { list-style:none; padding:0 } .plain li { padding:9px 0; border-bottom:2px solid #d9dcec }
 .facts { font-weight:700; margin-top:8px } .foot .line { flex:1; padding:0 8px }

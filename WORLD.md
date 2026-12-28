@@ -10,4 +10,6 @@
 - Looks (Posters, Night, Day) only reassign ground and ink. They never move anything.
 - The caller speaks at moments: start, ten seconds, a lost life, a winner, the result. Never a running commentary.
 - Motion explains or it goes. Pods light, a hand moves, a ring marks a hit. Nothing moves while you are only browsing.
-- Not doing: tabs, dashboards, glows, badges, streaks, confetti.
+- Four labelled tabs: Train, Games, History, Players. Pods are a count in the top corner, because they are a status, not a place. Go stays on the poster.
+- History answers two questions: am I getting better, and who holds the record. No pie charts.
+- Not doing: dashboards, glows, badges, streaks, confetti.

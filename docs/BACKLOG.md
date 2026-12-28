@@ -13,13 +13,36 @@ Games survive a dropped pod. In app updates. Safe history and a copy you can kee
 | Tap to claim your pod | Children hit a pod to join, and nobody passes the phone round | Try it with Buzzers one evening |
 | Lost pod finder | Find the one under the sofa | Hotter, colder already does this. Add a way to pick one pod |
 | Last known charge | No dead pod at the gym | Save the last reading and show it when a pod is off |
-| A session | Four games with one overall winner, or a 20 minute workout that runs itself | Write one on paper and run it by hand |
+| Collections, or a session | "Ten minute warm up", "Rainy day". Four games with one overall winner, or a 20 minute workout that runs itself | Write one on paper and run it by hand |
 | Hands free next round | Double hit pod 1 to go again, phone in a bag | Count accidental double hits in a week of runs |
 | Recorded voices | The family record the calls themselves | Record just "Go" and "Boom" |
 | Handicaps | Small children can beat Dad | Compare each person with their own usual speed |
 | Correct the room with a tape | Type one real distance and the whole room scales to it, the surest way to better accuracy | Tape two pods at 2 m and see how far off Lumo is |
 | Ignore light knocks, or score power | Only possible if the pods report force | Run Hit check on two real pods |
 | Distance finding by two phones | Place pods without the camera | Checked: pod Bluetooth signal is too rough. Leave it |
+
+## Training to add
+
+All of it lives in the Train tab. Tests come first, because everything else needs a before and after to prove it works. A test has fixed rules, so it can't be changed, only repeated.
+
+| Kind | Idea | How it would run | Needs |
+| --- | --- | --- | --- |
+| Test | Reaction | One pod, one hand, 20 lights at surprise moments. Median time | 1 pod |
+| Test | Choice | Go for green, freeze on red. Time, and how often you were fooled | 2 pods |
+| Test | Shuttle | 5 metres one way, 10 back, 5 home. Time and turn time | 3 pods, room measured |
+| Test | Repeat sprints | Six runs, 20 seconds apart. How much you slow down | 2 pods, room measured |
+| HYROX | Compromised running | Station work, then lights, round after round. Extends Fresh, then tired | 2 pods or more |
+| HYROX | Wall ball target | Pod at target height counts good reps | 1 pod on a wall |
+| HYROX | Burpee broad jumps | Pods as distance marks, hit each as you pass | 4 pods, room measured |
+| HYROX | Station clock | Hit a pod to end one station and start the next. Splits for each | 2 pods or more |
+| Strength | Core and plank taps | Hold a plank, tap what lights | 3 pods or more |
+| Balance | Reach | Stand on one leg, reach to each light. Left against right | 3 pods or more |
+
+Smallest test: build Reaction, do it on three different days, and see if the number is steady enough to trust.
+
+## History to add
+
+The page is ready for these: tests with a before and after, a weekly family challenge at the top, and fresh against tired over time.
 
 ## Said no to, for now
 
