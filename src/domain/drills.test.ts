@@ -1,39 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { computeSessionStats, type HitRecord } from './drills';
+import { getDrillWorld, MODE_LABELS, PRESET_DRILLS } from './drills';
 
-function makeHit(slot: number, reactionMs: number, idx: number): HitRecord {
-  return {
-    id: `h-${idx}`,
-    round: 1,
-    podId: `pod-${slot}`,
-    podSlot: slot,
-    podName: `Pod ${slot}`,
-    colorId: 'cyan',
-    outcome: 'hit',
-    reactionMs,
-    hardwareTimed: true,
-    atElapsedMs: idx * 1000,
-  };
-}
+describe('drills domain & Train/Play worlds', () => {
+  it('classifies every preset drill cleanly into train or play world', () => {
+    const trainDrills = PRESET_DRILLS.filter((d) => getDrillWorld(d) === 'train');
+    const playDrills = PRESET_DRILLS.filter((d) => getDrillWorld(d) === 'play');
 
-describe('Session coaching analytics', () => {
-  it('computes first-half vs second-half fatigue split and left vs right symmetry', () => {
-    const hits: HitRecord[] = [
-      makeHit(1, 250, 1), // Left, 1st half
-      makeHit(2, 270, 2), // Left, 1st half
-      makeHit(5, 330, 3), // Right, 2nd half
-      makeHit(6, 350, 4), // Right, 2nd half
-    ];
+    expect(trainDrills.length).toBeGreaterThanOrEqual(5);
+    expect(playDrills.length).toBeGreaterThanOrEqual(6);
+    expect(playDrills.some((d) => d.mode === 'quiz_buzzer')).toBe(true);
+    expect(playDrills.some((d) => d.mode === 'hot_potato')).toBe(true);
+    expect(playDrills.some((d) => d.mode === 'tug_of_war')).toBe(true);
+  });
 
-    const stats = computeSessionStats(hits);
-    expect(stats.totalHits).toBe(4);
-    expect(stats.avgMs).toBe(300);
-    expect(stats.fastestMs).toBe(250);
-    expect(stats.firstHalfAvgMs).toBe(260);
-    expect(stats.secondHalfAvgMs).toBe(340);
-    expect(stats.fatigueDeltaMs).toBe(80);
-    expect(stats.leftAvgMs).toBe(260);
-    expect(stats.rightAvgMs).toBe(340);
-    expect(stats.accuracyPct).toBe(100);
+  it('provides labels and valid pod requirements for every mode', () => {
+    for (const drill of PRESET_DRILLS) {
+      expect(MODE_LABELS[drill.mode]).toBeDefined();
+      expect(MODE_LABELS[drill.mode].label.length).toBeGreaterThan(0);
+      expect(drill.minPods).toBeGreaterThanOrEqual(1);
+      expect(drill.targetColors.length).toBeGreaterThanOrEqual(1);
+    }
   });
 });

@@ -1,5 +1,7 @@
 import type { PodColorId } from '../ble/protocol';
 
+export type DrillWorld = 'train' | 'play';
+
 export type DrillMode =
   | 'speed_reflex'
   | 'go_no_go'
@@ -8,7 +10,10 @@ export type DrillMode =
   | 'memory_sequence'
   | 'versus_2p'
   | 'survival'
-  | 'all_out';
+  | 'all_out'
+  | 'quiz_buzzer'
+  | 'hot_potato'
+  | 'tug_of_war';
 
 export type TransitionMode = 'hit' | 'hit_or_timeout' | 'fixed_tempo';
 export type EndCondition = 'time' | 'hits';
@@ -17,6 +22,7 @@ export interface DrillConfig {
   id: string;
   name: string;
   subtitle: string;
+  world?: DrillWorld;
   mode: DrillMode;
   isCustom: boolean;
   minPods: number;
@@ -107,38 +113,76 @@ export interface SessionRecord {
   stats: SessionStats;
 }
 
-export const MODE_LABELS: Record<DrillMode, { label: string; summary: string }> = {
+export function getDrillWorld(drill: Pick<DrillConfig, 'world' | 'mode'>): DrillWorld {
+  if (drill.world) return drill.world;
+  if (
+    drill.mode === 'quiz_buzzer' ||
+    drill.mode === 'hot_potato' ||
+    drill.mode === 'tug_of_war' ||
+    drill.mode === 'versus_2p' ||
+    drill.mode === 'memory_sequence' ||
+    drill.mode === 'all_out'
+  ) {
+    return 'play';
+  }
+  return 'train';
+}
+
+export const MODE_LABELS: Record<DrillMode, { label: string; summary: string; world: DrillWorld }> = {
   speed_reflex: {
     label: 'Speed Reflex',
-    summary: 'Random pod lights up. Tap as fast as possible for pure reaction speed.',
+    summary: 'Random pod lights up. Tap fast for pure simple reaction speed.',
+    world: 'train',
   },
   go_no_go: {
     label: 'Go / No-Go',
-    summary: 'Tap target colours immediately, ignore red distractors to train inhibition.',
+    summary: 'Tap target colours immediately, hold back on red distractors.',
+    world: 'train',
   },
   color_hunt: {
     label: 'Colour Hunt',
-    summary: 'Every pod lights a different colour. Find and tap only the called colour.',
+    summary: 'Choice reaction: every pod lights differently, tap only the called colour.',
+    world: 'train',
   },
   home_base: {
     label: 'Home Base',
-    summary: 'Alternate between Pod 1 (Home Base) and random outer pods for footwork.',
+    summary: 'Return to Pod 1 between outer strikes for footwork and agility.',
+    world: 'train',
   },
-  memory_sequence: {
-    label: 'Memory Sequence',
-    summary: 'Watch the growing flash pattern across your pods, then repeat it in order.',
+  survival: {
+    label: 'Survival',
+    summary: 'Progressive overload: window shrinks 7% every hit. 3 strikes out.',
+    world: 'train',
+  },
+  quiz_buzzer: {
+    label: 'Quiz Buzzers',
+    summary: 'Every player gets a coloured pod. First smack locks out everyone else!',
+    world: 'play',
+  },
+  hot_potato: {
+    label: 'Hot Potato',
+    summary: 'Hidden fuse ticks faster and faster — tap to pass before it blows!',
+    world: 'play',
+  },
+  tug_of_war: {
+    label: 'Tug-of-War',
+    summary: 'Lay pods in a line — race to pull the glowing rope to your side!',
+    world: 'play',
   },
   versus_2p: {
     label: '2-Player Versus',
     summary: 'Simultaneous Cyan vs Amber targets. Head-to-head live score and speed.',
+    world: 'play',
   },
-  survival: {
-    label: 'Survival',
-    summary: 'Time window shrinks 7% on every hit. Three misses and your run ends.',
+  memory_sequence: {
+    label: 'Memory Sequence',
+    summary: 'Simon-style growing flash pattern across your pods. Repeat in order.',
+    world: 'play',
   },
   all_out: {
     label: 'All-Out Sprint',
     summary: 'Every pod lights up at once. Clear the entire board as fast as you can.',
+    world: 'play',
   },
 };
 
@@ -315,6 +359,7 @@ export const PRESET_DRILLS: DrillConfig[] = [
     id: 'preset-all-out',
     name: 'All-Out Board Clear',
     subtitle: 'All pods light together — extinguish every pod across 3 rounds',
+    world: 'play',
     mode: 'all_out',
     isCustom: false,
     minPods: 2,
@@ -332,6 +377,81 @@ export const PRESET_DRILLS: DrillConfig[] = [
     targetHits: 18,
     rounds: 3,
     restSec: 8,
+    soundEnabled: true,
+    voiceEnabled: false,
+  },
+  {
+    id: 'preset-quiz-buzzer',
+    name: 'Quiz Show Buzzers',
+    subtitle: 'Each pod is a player buzzer — first smack locks out everyone else',
+    world: 'play',
+    mode: 'quiz_buzzer',
+    isCustom: false,
+    minPods: 2,
+    targetColors: ['cyan', 'amber', 'green', 'magenta', 'violet', 'blue'],
+    distractorColor: 'red',
+    distractorChance: 0,
+    player2Color: 'amber',
+    simultaneousLights: 6,
+    transition: 'hit',
+    lightTimeoutMs: 60000,
+    delayMinMs: 0,
+    delayMaxMs: 0,
+    endCondition: 'hits',
+    durationSec: 180,
+    targetHits: 20,
+    rounds: 1,
+    restSec: 5,
+    soundEnabled: true,
+    voiceEnabled: false,
+  },
+  {
+    id: 'preset-hot-potato',
+    name: 'Hot Potato',
+    subtitle: 'Tap the glowing bomb fast to pass it before the hidden fuse blows',
+    world: 'play',
+    mode: 'hot_potato',
+    isCustom: false,
+    minPods: 2,
+    targetColors: ['amber'],
+    distractorColor: 'red',
+    distractorChance: 0,
+    player2Color: 'red',
+    simultaneousLights: 1,
+    transition: 'hit',
+    lightTimeoutMs: 12000,
+    delayMinMs: 60,
+    delayMaxMs: 140,
+    endCondition: 'hits',
+    durationSec: 90,
+    targetHits: 50,
+    rounds: 3,
+    restSec: 5,
+    soundEnabled: true,
+    voiceEnabled: false,
+  },
+  {
+    id: 'preset-tug-of-war',
+    name: 'Pod Tug-of-War',
+    subtitle: 'Line up your pods — P1 (Cyan) vs P2 (Amber) pull the glowing frontier',
+    world: 'play',
+    mode: 'tug_of_war',
+    isCustom: false,
+    minPods: 3,
+    targetColors: ['cyan'],
+    distractorColor: 'red',
+    distractorChance: 0,
+    player2Color: 'amber',
+    simultaneousLights: 2,
+    transition: 'hit',
+    lightTimeoutMs: 60000,
+    delayMinMs: 0,
+    delayMaxMs: 0,
+    endCondition: 'hits',
+    durationSec: 120,
+    targetHits: 100,
+    rounds: 1,
+    restSec: 5,
     soundEnabled: true,
     voiceEnabled: false,
   },

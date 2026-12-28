@@ -22,9 +22,12 @@ const ALL_MODES: DrillMode[] = [
   'go_no_go',
   'color_hunt',
   'home_base',
-  'memory_sequence',
-  'versus_2p',
   'survival',
+  'quiz_buzzer',
+  'hot_potato',
+  'tug_of_war',
+  'versus_2p',
+  'memory_sequence',
   'all_out',
 ];
 

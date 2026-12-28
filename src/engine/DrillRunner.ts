@@ -34,6 +34,14 @@ export interface ActiveCue {
   timeoutId?: ReturnType<typeof setTimeout>;
 }
 
+export interface BuzzerWinner {
+  podId: string;
+  podSlot: number;
+  podName: string;
+  colorId: PodColorId;
+  reactionMs: number;
+}
+
 export interface LiveSessionState {
   phase: RunnerPhase;
   drill: DrillConfig | null;
@@ -60,6 +68,10 @@ export interface LiveSessionState {
   sequenceLength: number;
   sequenceProgress: number;
   watchingSequence: boolean;
+  buzzerWinner: BuzzerWinner | null;
+  buzzerScores: Record<string, number>;
+  tugFrontier: number;
+  tugTotal: number;
   finishedSession: SessionRecord | null;
 }
 
@@ -104,6 +116,10 @@ export class DrillRunner {
   private allOutRemaining = new Set<string>();
   private survivalWindowMs = 1900;
   private survivalLives = 3;
+  private buzzerLocked = false;
+  private hotPotatoEndPerfMs = 0;
+  private hotPotatoPodId: string | null = null;
+  private tugFrontier = 0;
 
   constructor(manager: PodManager) {
     this.manager = manager;
@@ -235,6 +251,19 @@ export class DrillRunner {
     this.schedule(step, 850);
   }
 
+  resetBuzzerRound(awardPoint = false): void {
+    const drill = this.state.drill;
+    if (!drill || drill.mode !== 'quiz_buzzer' || this.state.phase !== 'running') return;
+    if (awardPoint && this.state.buzzerWinner) {
+      const id = this.state.buzzerWinner.podId;
+      this.state.buzzerScores = {
+        ...this.state.buzzerScores,
+        [id]: (this.state.buzzerScores[id] ?? 0) + 1,
+      };
+    }
+    this.spawnQuizBuzzerRound();
+  }
+
   private beginRound(): void {
     const drill = this.state.drill;
     if (!drill) return;
@@ -276,6 +305,15 @@ export class DrillRunner {
       case 'all_out':
         this.spawnAllOutBoard();
         break;
+      case 'quiz_buzzer':
+        this.spawnQuizBuzzerRound();
+        break;
+      case 'hot_potato':
+        this.startHotPotatoFuse();
+        break;
+      case 'tug_of_war':
+        this.startTugOfWar();
+        break;
     }
   }
 
@@ -286,7 +324,15 @@ export class DrillRunner {
     const roundElapsed = performance.now() - this.roundStartedPerfMs;
     this.state.elapsedMs = this.roundElapsedOffsetMs + roundElapsed;
 
-    if (drill.endCondition === 'time' && drill.mode !== 'memory_sequence' && drill.mode !== 'survival' && drill.mode !== 'all_out') {
+    if (
+      drill.endCondition === 'time' &&
+      drill.mode !== 'memory_sequence' &&
+      drill.mode !== 'survival' &&
+      drill.mode !== 'all_out' &&
+      drill.mode !== 'quiz_buzzer' &&
+      drill.mode !== 'hot_potato' &&
+      drill.mode !== 'tug_of_war'
+    ) {
       const rem = Math.max(0, drill.durationSec * 1000 - roundElapsed);
       this.state.remainingMs = rem;
       if (rem <= 0) {
@@ -663,6 +709,169 @@ export class DrillRunner {
     this.emit();
   }
 
+  private spawnQuizBuzzerRound(): void {
+    const drill = this.state.drill;
+    if (!drill || this.state.phase !== 'running') return;
+
+    const pods = this.manager.getPods().filter((p) => p.connected);
+    const palette: PodColorId[] =
+      drill.targetColors.length >= 2
+        ? drill.targetColors
+        : ['cyan', 'amber', 'green', 'magenta', 'violet', 'blue'];
+
+    this.clearActiveCuesOnly();
+    this.buzzerLocked = false;
+    this.state.buzzerWinner = null;
+    this.state.cuePrompt = 'BUZZERS ARMED — FIRST SMACK WINS';
+    this.state.cuePromptColor = null;
+
+    pods.forEach((pod, idx) => {
+      const c = palette[idx % palette.length];
+      this.lightPod(pod, c, 'target', false);
+    });
+
+    audioCues.arm(drill.soundEnabled);
+    this.emit();
+  }
+
+  private startHotPotatoFuse(): void {
+    const drill = this.state.drill;
+    if (!drill || this.state.phase !== 'running') return;
+
+    const fuseMs = randomBetween(8000, 17000);
+    this.hotPotatoEndPerfMs = performance.now() + fuseMs;
+    this.hotPotatoPodId = null;
+
+    this.passHotPotato();
+
+    // Accelerating fuse heartbeat ticks
+    const schedulePulse = () => {
+      if (this.state.phase !== 'running' || this.state.drill?.mode !== 'hot_potato') return;
+      const left = this.hotPotatoEndPerfMs - performance.now();
+      if (left <= 0) {
+        this.explodeHotPotato();
+        return;
+      }
+      audioCues.countdownTick(drill.soundEnabled);
+      const nextGap = Math.max(140, Math.min(700, Math.round(left * 0.08)));
+      if (left < 3200 && this.hotPotatoPodId) {
+        void this.manager.setColor(this.hotPotatoPodId, POD_COLORS.red.rgb, 'red', true);
+      }
+      this.schedule(schedulePulse, nextGap);
+    };
+
+    this.schedule(schedulePulse, 550);
+  }
+
+  private passHotPotato(): void {
+    const drill = this.state.drill;
+    if (!drill || this.state.phase !== 'running') return;
+
+    const pod = this.pickAvailablePod(true);
+    if (!pod) return;
+
+    this.hotPotatoPodId = pod.id;
+    const left = this.hotPotatoEndPerfMs - performance.now();
+    const colorId: PodColorId = left < 3500 ? 'red' : 'amber';
+    this.state.cuePrompt = left < 3500 ? 'HURRY! PASS THE BOMB!' : `PASS FROM ${pod.name.toUpperCase()}!`;
+    this.state.cuePromptColor = colorId;
+    this.emit();
+
+    this.lightPod(pod, colorId, 'target', true);
+  }
+
+  private explodeHotPotato(): void {
+    const drill = this.state.drill;
+    if (!drill || this.state.phase !== 'running') return;
+
+    this.clearAllTimers();
+    this.activeCues.clear();
+    const pods = this.manager.getPods().filter((p) => p.connected);
+    const caughtPod = pods.find((p) => p.id === this.hotPotatoPodId);
+
+    for (const p of pods) {
+      void this.manager.setColor(p.id, POD_COLORS.red.rgb, 'red', false);
+    }
+    audioCues.error(drill.soundEnabled);
+    this.state.cuePrompt = caughtPod
+      ? `BOOM! ${caughtPod.name.toUpperCase()} CAUGHT!`
+      : 'BOOM!';
+    this.state.cuePromptColor = 'red';
+    this.emit();
+
+    this.schedule(() => {
+      void this.manager.turnOffAll();
+      this.completeRound();
+    }, 1400);
+  }
+
+  private startTugOfWar(): void {
+    const pods = this.manager.getPods().filter((p) => p.connected);
+    this.tugFrontier = Math.floor(pods.length / 2);
+    this.state.tugTotal = pods.length;
+    this.renderTugOfWarBoard();
+  }
+
+  private renderTugOfWarBoard(): void {
+    const drill = this.state.drill;
+    if (!drill || this.state.phase !== 'running') return;
+
+    const pods = this.manager.getPods().filter((p) => p.connected);
+    const total = pods.length;
+    this.clearActiveCuesOnly();
+    this.state.tugFrontier = this.tugFrontier;
+    this.state.tugTotal = total;
+
+    const p1Color = drill.targetColors[0] ?? 'cyan';
+    const p2Color = drill.player2Color ?? 'amber';
+
+    if (this.tugFrontier >= total) {
+      this.state.p1Score++;
+      for (const p of pods) {
+        void this.manager.setColor(p.id, POD_COLORS[p1Color].rgb, p1Color, false);
+      }
+      this.state.cuePrompt = 'PLAYER 1 WINS TUG-OF-WAR!';
+      this.state.cuePromptColor = p1Color;
+      audioCues.finish(drill.soundEnabled);
+      this.emit();
+      this.schedule(() => this.finalizeSession(), 900);
+      return;
+    }
+
+    if (this.tugFrontier <= 0) {
+      this.state.p2Score++;
+      for (const p of pods) {
+        void this.manager.setColor(p.id, POD_COLORS[p2Color].rgb, p2Color, false);
+      }
+      this.state.cuePrompt = 'PLAYER 2 WINS TUG-OF-WAR!';
+      this.state.cuePromptColor = p2Color;
+      audioCues.finish(drill.soundEnabled);
+      this.emit();
+      this.schedule(() => this.finalizeSession(), 900);
+      return;
+    }
+
+    // Pods 0..tugFrontier-1 belong to P1 (Cyan); pods tugFrontier..total-1 belong to P2 (Amber)
+    // Frontier pods (tugFrontier-1 for P1, tugFrontier for P2) are the active tug targets!
+    pods.forEach((pod, idx) => {
+      const isP1Territory = idx < this.tugFrontier;
+      const color = isP1Territory ? p1Color : p2Color;
+      const isP1Active = idx === this.tugFrontier - 1;
+      const isP2Active = idx === this.tugFrontier;
+      if (isP1Active) {
+        this.lightPod(pod, color, 'p1', false);
+      } else if (isP2Active) {
+        this.lightPod(pod, color, 'p2', false);
+      } else {
+        void this.manager.setColor(pod.id, POD_COLORS[color].rgb, color, false);
+      }
+    });
+
+    this.state.cuePrompt = `P1 ${this.tugFrontier} — ${total - this.tugFrontier} P2 · PULL THE FRONTIER!`;
+    this.state.cuePromptColor = null;
+    this.emit();
+  }
+
   // ---------------- Tap handler ----------------
 
   private handleTap(ev: PodTapEvent): void {
@@ -689,6 +898,44 @@ export class DrillRunner {
 
     const pod = this.manager.getPods().find((p) => p.id === ev.podId);
     if (!pod) return;
+
+    // Quiz Show Buzzer lockout
+    if (drill.mode === 'quiz_buzzer') {
+      if (this.buzzerLocked) return;
+      const cue = this.activeCues.get(ev.podId);
+      if (!cue) return;
+      this.buzzerLocked = true;
+
+      const hwMs = ev.packet.reactionMs;
+      const hardwareTimed = hwMs > 0 && hwMs < 60000;
+      const reactionMs = hardwareTimed
+        ? hwMs
+        : Math.max(1, Math.round(ev.receivedAtMs - cue.litAtMs));
+
+      // Lock out all other pods — keep only the winning pod lit bright!
+      const pods = this.manager.getPods();
+      for (const p of pods) {
+        if (p.id !== pod.id) {
+          void this.manager.turnOff(p.id);
+        } else {
+          void this.manager.setColor(p.id, POD_COLORS[cue.colorId].rgb, cue.colorId, false);
+        }
+      }
+      this.clearActiveCuesOnly();
+      audioCues.finish(drill.soundEnabled);
+
+      this.state.buzzerWinner = {
+        podId: pod.id,
+        podSlot: pod.slot,
+        podName: pod.name,
+        colorId: cue.colorId,
+        reactionMs,
+      };
+      this.state.cuePrompt = `${pod.name.toUpperCase()} BUZZED FIRST! (${reactionMs} ms)`;
+      this.state.cuePromptColor = cue.colorId;
+      this.recordOutcome(pod, cue.colorId, 'hit', reactionMs, hardwareTimed);
+      return;
+    }
 
     // Memory sequence mode handles taps across unlit pods
     if (drill.mode === 'memory_sequence') {
@@ -761,7 +1008,7 @@ export class DrillRunner {
     // Valid target hit!
     if (cue.timeoutId) clearTimeout(cue.timeoutId);
     this.activeCues.delete(ev.podId);
-    if (ev.packet.mode !== 'lit_auto_off') {
+    if (ev.packet.mode !== 'lit_auto_off' && drill.mode !== 'tug_of_war') {
       void this.manager.turnOff(ev.podId);
     }
 
@@ -776,6 +1023,8 @@ export class DrillRunner {
       drill.endCondition === 'hits' &&
       drill.mode !== 'all_out' &&
       drill.mode !== 'survival' &&
+      drill.mode !== 'hot_potato' &&
+      drill.mode !== 'tug_of_war' &&
       this.state.hitCount >= drill.targetHits * this.state.currentRound
     ) {
       this.completeRound();
@@ -816,6 +1065,14 @@ export class DrillRunner {
           this.emit();
         }
         break;
+      case 'hot_potato':
+        this.scheduleNext(() => this.passHotPotato());
+        break;
+      case 'tug_of_war':
+        if (player === 1) this.tugFrontier++;
+        if (player === 2) this.tugFrontier--;
+        this.renderTugOfWarBoard();
+        break;
     }
   }
 
@@ -855,15 +1112,21 @@ export class DrillRunner {
       this.state.lastTapFeedback = {
         id: rec.id,
         podId: pod.id,
-        label: reactionMs !== null ? `${reactionMs} ms` : 'HIT',
+        label:
+          this.state.drill?.mode === 'quiz_buzzer'
+            ? `${pod.name.toUpperCase()}!`
+            : reactionMs !== null
+              ? `${reactionMs} ms`
+              : 'HIT',
         tone:
-          reactionMs !== null && prevAvg !== null && reactionMs < prevAvg
+          this.state.drill?.mode === 'quiz_buzzer' ||
+          (reactionMs !== null && prevAvg !== null && reactionMs < prevAvg)
             ? 'fast'
             : 'normal',
         at: Date.now(),
       };
-      if (player === 1) this.state.p1Score++;
-      if (player === 2) this.state.p2Score++;
+      if (player === 1 && this.state.drill?.mode !== 'tug_of_war') this.state.p1Score++;
+      if (player === 2 && this.state.drill?.mode !== 'tug_of_war') this.state.p2Score++;
     } else if (outcome === 'miss') {
       this.state.missCount++;
       this.state.streak = 0;
@@ -954,6 +1217,10 @@ export class DrillRunner {
       sequenceLength: 0,
       sequenceProgress: 0,
       watchingSequence: false,
+      buzzerWinner: null,
+      buzzerScores: {},
+      tugFrontier: 0,
+      tugTotal: 0,
       finishedSession: null,
     };
   }

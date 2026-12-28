@@ -11,21 +11,19 @@ interface PodArenaProps {
   onChangeFormation: (formation: ArenaFormation) => void;
   lastFeedback: TapFeedback | null;
   courtMode?: boolean;
+  hideFormationControls?: boolean;
+  showLiveReaction?: boolean;
   onTapVirtualPod: (podId: string) => void;
 }
 
 const FORMATION_LABELS: Array<{ id: ArenaFormation; label: string }> = [
   { id: 'arc', label: 'Arc' },
-  { id: 'grid', label: 'Wall Grid' },
+  { id: 'grid', label: 'Grid' },
   { id: 'court', label: 'Court' },
-  { id: 'star', label: 'Home Star' },
+  { id: 'star', label: 'Star' },
   { id: 'line', label: 'Line' },
 ];
 
-/**
- * Computes normalized (x%, y%) coordinates for spatial pod formations so on-screen pods
- * mirror how the athlete physically placed them on a floor, court, or wall.
- */
 function getSpatialPosition(
   index: number,
   total: number,
@@ -34,19 +32,19 @@ function getSpatialPosition(
   if (formation === 'grid' || formation === 'line') return null;
 
   if (formation === 'arc') {
-    if (total === 1) return { left: 50, top: 50 };
+    if (total === 1) return { left: 50, top: 52 };
     const startDeg = 195;
     const endDeg = -15;
     const deg = startDeg + ((endDeg - startDeg) * index) / (total - 1);
     const rad = (deg * Math.PI) / 180;
     return {
       left: 50 + Math.cos(rad) * 38,
-      top: 66 - Math.sin(rad) * 44,
+      top: 67 - Math.sin(rad) * 44,
     };
   }
 
   if (formation === 'star') {
-    if (index === 0) return { left: 50, top: 76 }; // Pod 1 = Home Base
+    if (index === 0) return { left: 50, top: 76 };
     const outerCount = total - 1;
     if (outerCount === 1) return { left: 50, top: 24 };
     const startDeg = 190;
@@ -59,13 +57,11 @@ function getSpatialPosition(
     };
   }
 
-  // Court / Box perimeter layout (splits left column and right column cleanly)
   const half = Math.ceil(total / 2);
   const isLeft = index < half;
   const sideIdx = isLeft ? index : index - half;
   const sideTotal = isLeft ? half : total - half;
-  const y =
-    sideTotal <= 1 ? 54 : 25 + (sideIdx / (sideTotal - 1)) * 60;
+  const y = sideTotal <= 1 ? 54 : 25 + (sideIdx / (sideTotal - 1)) * 60;
   return {
     left: isLeft ? 24 : 76,
     top: y,
@@ -79,6 +75,8 @@ export function PodArena({
   onChangeFormation,
   lastFeedback,
   courtMode = false,
+  hideFormationControls = false,
+  showLiveReaction = true,
   onTapVirtualPod,
 }: PodArenaProps) {
   const [visiblePop, setVisiblePop] = useState<TapFeedback | null>(null);
@@ -96,9 +94,8 @@ export function PodArena({
     return (
       <div className="notice">
         <div>
-          <strong>No pods connected yet.</strong> Switch to the <strong>Pods</strong> tab to
-          connect physical BlazePods over Bluetooth, or enable the Virtual Simulator to test
-          drills right now.
+          <strong>No pods connected yet.</strong> Open the <strong>Pods</strong> tab to pair your
+          BlazePods over Bluetooth, or switch to the Virtual Simulator to test right away.
         </div>
       </div>
     );
@@ -110,32 +107,27 @@ export function PodArena({
 
   const renderPod = (pod: PodState, idx: number) => {
     const isLit = pod.activeColor !== null;
-    const hex =
+    const ledHex =
       pod.activeColorId && POD_COLORS[pod.activeColorId]
         ? POD_COLORS[pod.activeColorId].hex
         : pod.activeColor
           ? `rgb(${pod.activeColor.r}, ${pod.activeColor.g}, ${pod.activeColor.b})`
-          : undefined;
+          : '#22d3ee';
 
     const popForPod = visiblePop?.podId === pod.id ? visiblePop : null;
     const pos = isSpatial ? getSpatialPosition(idx, pods.length, formation) : null;
 
-    const style: React.CSSProperties = {
-      ...(isLit
-        ? {
-            backgroundColor: hex,
-            borderColor: '#ffffff',
-          }
-        : {}),
+    const style = {
+      '--led': ledHex,
       ...(pos
         ? {
-            position: 'absolute',
+            position: 'absolute' as const,
             left: `${pos.left}%`,
             top: `${pos.top}%`,
             transform: 'translate(-50%, -50%)',
           }
         : {}),
-    };
+    } as React.CSSProperties;
 
     return (
       <button
@@ -151,20 +143,24 @@ export function PodArena({
         aria-label={`${pod.name}, slot ${pod.slot}, ${isLit ? `lit ${pod.activeColorId ?? ''}` : 'off'}`}
       >
         {popForPod && (
-          <span className={`hit-pop mono tone-${popForPod.tone}`} aria-hidden="true">
-            {popForPod.label}
-          </span>
+          <>
+            <span className="pod-shockwave" aria-hidden="true" />
+            <span className={`hit-pop mono tone-${popForPod.tone}`} aria-hidden="true">
+              {popForPod.label}
+            </span>
+          </>
         )}
+        <span className="pod-bezel" aria-hidden="true" />
         <span className="pod-slot-badge mono">
-          {pod.slot <= 9 ? `[${pod.slot}]` : `#${pod.slot}`}
+          {pod.slot <= 9 ? `0${pod.slot}` : `${pod.slot}`}
         </span>
         <span className="pod-unit-name">{pod.name}</span>
         <span className="pod-unit-meta mono">
-          {pod.lastReactionMs !== null
+          {showLiveReaction && pod.lastReactionMs !== null
             ? `${pod.lastReactionMs} ms`
             : pod.battery !== null
               ? `${pod.battery}%`
-              : 'Ready'}
+              : 'RDY'}
         </span>
       </button>
     );
@@ -172,24 +168,24 @@ export function PodArena({
 
   return (
     <div>
-      <div className="formation-bar" role="group" aria-label="Physical pod layout">
-        <span className="hint-text" style={{ fontWeight: 600 }}>
-          Layout:
-        </span>
-        <div className="formation-pills">
-          {FORMATION_LABELS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              className={`formation-pill ${formation === f.id ? 'active' : ''}`}
-              onClick={() => onChangeFormation(f.id)}
-              aria-pressed={formation === f.id}
-            >
-              {f.label}
-            </button>
-          ))}
+      {!hideFormationControls && (
+        <div className="formation-bar" role="group" aria-label="Physical pod layout">
+          <span className="formation-caption mono">FORMATION</span>
+          <div className="formation-pills">
+            {FORMATION_LABELS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className={`formation-pill ${formation === f.id ? 'active' : ''}`}
+                onClick={() => onChangeFormation(f.id)}
+                aria-pressed={formation === f.id}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {isSpatial ? (
         <div
@@ -198,7 +194,7 @@ export function PodArena({
           aria-label="Connected pods spatial layout"
         >
           {formation === 'star' && (
-            <span className="stage-marker mono" style={{ left: '50%', bottom: 6 }}>
+            <span className="stage-marker mono" style={{ left: '50%', bottom: 8 }}>
               HOME BASE
             </span>
           )}
