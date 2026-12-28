@@ -6,6 +6,16 @@ A place to put ideas down so they stop going round. Nothing here is promised. Ea
 
 Games survive a dropped pod. In app updates. Safe history and a copy you can keep. Progress on every run. Fresh against tired. Proper winners. How it plays. Family code. Measure the room, which still needs its first try in a real room.
 
+## Next, chosen by Dayo on 28 December
+
+1. **Grid front page** for Train and Games, last game on top with its own Go. Sort (standard, most played by whoever is playing, not played lately). Filter by number of players. Search across games, people and settings, from every tab.
+2. **Fair play.** Score each person against their own usual speed, so children can beat Dad.
+3. **Sessions.** Several games with one overall winner, or a workout that runs itself.
+4. **Pick for us.** One button chooses a game for who is playing and how many pods are in.
+5. **Quiz pods.** Lumo asks, each pod is an answer. Times tables and spellings as a running game.
+
+What the pods can and can't do is in `PODS.md`.
+
 ## Parked
 
 | Idea | What it might give | Smallest test |
@@ -13,10 +23,8 @@ Games survive a dropped pod. In app updates. Safe history and a copy you can kee
 | Tap to claim your pod | Children hit a pod to join, and nobody passes the phone round | Try it with Buzzers one evening |
 | Lost pod finder | Find the one under the sofa | Hotter, colder already does this. Add a way to pick one pod |
 | Last known charge | No dead pod at the gym | Save the last reading and show it when a pod is off |
-| Collections, or a session | "Ten minute warm up", "Rainy day". Four games with one overall winner, or a 20 minute workout that runs itself | Write one on paper and run it by hand |
 | Hands free next round | Double hit pod 1 to go again, phone in a bag | Count accidental double hits in a week of runs |
 | Recorded voices | The family record the calls themselves | Record just "Go" and "Boom" |
-| Handicaps | Small children can beat Dad | Compare each person with their own usual speed |
 | Correct the room with a tape | Type one real distance and the whole room scales to it, the surest way to better accuracy | Tape two pods at 2 m and see how far off Lumo is |
 | Ignore light knocks, or score power | Only possible if the pods report force | Run Hit check on two real pods |
 | Distance finding by two phones | Place pods without the camera | Checked: pod Bluetooth signal is too rough. Leave it |
