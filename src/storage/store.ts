@@ -4,12 +4,14 @@ import type {
   DrillConfig,
   SessionRecord,
 } from '../domain/drills';
+import type { Layout } from '../measure/types';
 import { pack, unpack, type Packed } from './pack';
 
 const CUSTOM_DRILLS_KEY = 'lumo.customDrills.v1';
 const SESSIONS_KEY = 'lumo.sessions.v1';
 const THEME_KEY = 'lumo.theme.v1';
 const ATHLETES_KEY = 'lumo.athletes.v1';
+const LAYOUTS_KEY = 'lumo.layouts.v1';
 const ME_KEY = 'lumo.me.v1';
 const ACTIVE_ATHLETE_KEY = 'lumo.activeAthlete.v1';
 const FORMATION_KEY = 'lumo.formation.v1';
@@ -63,7 +65,7 @@ export function saveFormation(formation: ArenaFormation): void {
 }
 
 /** Told about every change to a run, a person or a saved game, so sync can send it on. */
-export type Kind = 'run' | 'person' | 'game';
+export type Kind = 'run' | 'person' | 'game' | 'layout';
 let changed: (kind: Kind, id: string) => void = () => {};
 export function onChange(f: typeof changed): void {
   changed = f;
@@ -219,15 +221,37 @@ export function deleteSession(sessionId: string): SessionRecord[] {
   return loadSessions();
 }
 
+// ---------------- Measured rooms ----------------
+
+export function loadLayouts(): Layout[] {
+  try {
+    const l = JSON.parse(localStorage.getItem(LAYOUTS_KEY) || '[]');
+    return Array.isArray(l) ? l : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveLayout(layout: Layout): boolean {
+  const ok = put(LAYOUTS_KEY, [layout, ...loadLayouts().filter((l) => l.id !== layout.id)]);
+  changed('layout', layout.id);
+  return ok;
+}
+
+export function deleteLayout(id: string): void {
+  put(LAYOUTS_KEY, loadLayouts().filter((l) => l.id !== id));
+  changed('layout', id);
+}
+
 // ---------------- Backup ----------------
 
 export function makeBackup(): string {
-  return JSON.stringify({ app: 'lumo', v: 1, at: new Date().toISOString(), people: loadAthletes(), games: loadCustomDrills(), runs: loadSessions().map(pack) });
+  return JSON.stringify({ app: 'lumo', v: 1, at: new Date().toISOString(), people: loadAthletes(), games: loadCustomDrills(), rooms: loadLayouts(), runs: loadSessions().map(pack) });
 }
 
 /** Adds what the backup has and this phone does not. Never removes or replaces anything. */
 export function restoreBackup(text: string): { runs: number; people: number; games: number } {
-  let b: { app?: string; v?: number; people?: AthleteProfile[]; games?: DrillConfig[]; runs?: Packed[] };
+  let b: { app?: string; v?: number; people?: AthleteProfile[]; games?: DrillConfig[]; rooms?: Layout[]; runs?: Packed[] };
   try {
     b = JSON.parse(text);
   } catch {
@@ -250,6 +274,7 @@ export function restoreBackup(text: string): { runs: number; people: number; gam
   }
   if (people.length) put(ATHLETES_KEY, [...loadAthletes(), ...people]);
   if (games.length) put(CUSTOM_DRILLS_KEY, [...loadCustomDrills(), ...games]);
+  if (Array.isArray(b.rooms)) for (const l of missing(b.rooms, loadLayouts())) saveLayout(l);
   if (people.length) dropUnusedMe();
   for (const x of fresh) changed('run', x.id);
   for (const x of people) changed('person', x.id);
@@ -262,7 +287,7 @@ export function restoreBackup(text: string): { runs: number; people: number; gam
 export interface Item { kind: Kind; id: string; at: number; body: unknown }
 
 /** Everything on this phone, for the first time it joins a family. */
-export const everything = (): [Kind, string][] => [...loadAthletes().map((p): [Kind, string] => ['person', p.id]), ...loadCustomDrills().map((g): [Kind, string] => ['game', g.id]), ...loadSessions().map((r): [Kind, string] => ['run', r.id])];
+export const everything = (): [Kind, string][] => [...loadAthletes().map((p): [Kind, string] => ['person', p.id]), ...loadCustomDrills().map((g): [Kind, string] => ['game', g.id]), ...loadLayouts().map((l): [Kind, string] => ['layout', l.id]), ...loadSessions().map((r): [Kind, string] => ['run', r.id])];
 
 /** What to send for one thing. Null means it has been deleted. */
 export function bodyOf(kind: Kind, id: string): unknown {
@@ -270,7 +295,8 @@ export function bodyOf(kind: Kind, id: string): unknown {
     const run = loadSessions().find((r) => r.id === id);
     return run ? pack(run) : null;
   }
-  return (kind === 'person' ? loadAthletes() : loadCustomDrills()).find((x) => x.id === id) ?? null;
+  const all: { id: string }[] = kind === 'person' ? loadAthletes() : kind === 'layout' ? loadLayouts() : loadCustomDrills();
+  return all.find((x) => x.id === id) ?? null;
 }
 
 /** Puts changes from other devices on this one. Returns false if the phone had no room, so they are asked for again. */
@@ -291,6 +317,7 @@ export function takeIn(items: Item[]): boolean {
   const people = merge(loadAthletes(), of('person'));
   if (of('person').length && people.length) ok = put(ATHLETES_KEY, people) && ok;
   if (of('game').length) ok = put(CUSTOM_DRILLS_KEY, merge(loadCustomDrills(), of('game'))) && ok;
+  if (of('layout').length) ok = put(LAYOUTS_KEY, merge(loadLayouts(), of('layout'))) && ok;
   if (of('person').length) dropUnusedMe();
   return ok;
 }

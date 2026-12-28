@@ -12,6 +12,7 @@ import {
   isNativeMeasureAvailable,
   type MeasureSessionHandle,
 } from './bridge';
+import { sendRecording, type SweepLog } from './recording';
 import { buildLayout, formatMetresHonest, layoutSpanMetres, metres } from './geometry';
 import { FLASH_STEPS_MS, PodFlashMatcher } from './pattern';
 import type {
@@ -172,7 +173,11 @@ function FloorPlanSvg({ layout }: { layout: Layout }) {
   );
 }
 
-export function MeasureRoom({ pods, onDone, onCancel }: MeasureRoomProps): React.JSX.Element {
+export function MeasureRoom({ pods, onDone, onCancel: cancelled }: MeasureRoomProps): React.JSX.Element {
+  // The parent draws again on every flash. A new onCancel each time must not restart the camera.
+  const cancelRef = useRef(cancelled);
+  cancelRef.current = cancelled;
+  const onCancel = useCallback(() => cancelRef.current(), []);
   const connectedPods = useMemo(
     () => [...pods].filter((p) => p.connected).sort((a, b) => a.slot - b.slot),
     [pods]
@@ -202,6 +207,9 @@ export function MeasureRoom({ pods, onDone, onCancel }: MeasureRoomProps): React
   const phaseRef = useRef<Phase>('checking');
   const podsRef = useRef<PodState[]>(connectedPods);
   const lockingRef = useRef(false);
+  /** What the camera saw and when each pod was told to flash. The film alone can't be matched without it. */
+  const logRef = useRef<SweepLog | null>(null);
+  const [sent, setSent] = useState('');
 
   podsRef.current = connectedPods;
   phaseRef.current = phase;
@@ -282,7 +290,7 @@ export function MeasureRoom({ pods, onDone, onCancel }: MeasureRoomProps): React
       const span = layoutSpanMetres(built);
       const countWord = built.pods.length === 1 ? 'One pod' : `${built.pods.length} pods`;
       const spanPhrase =
-        built.pods.length >= 2 ? `. ${formatMetresHonest(span)} across.` : '.';
+        built.pods.length >= 2 ? `. ${span.toFixed(1)} metres across.` : '.';
       say(`${countWord}${spanPhrase}`);
     },
     [cleanupHardware]
@@ -311,6 +319,7 @@ export function MeasureRoom({ pods, onDone, onCancel }: MeasureRoomProps): React
         stepIdx = (stepIdx + 1) % FLASH_STEPS_MS.length;
 
         matcherRef.current.recordCommand(Date.now(), on);
+        logRef.current?.commands.push({ tMs: Date.now(), id: pod.id, slot: pod.slot, on });
         if (on) {
           sessionRef.current?.setSimPodLit?.(pod.id);
           void podManager.setColor(pod.id, cyan, 'cyan', false).catch(() => {});
@@ -439,7 +448,9 @@ export function MeasureRoom({ pods, onDone, onCancel }: MeasureRoomProps): React
       });
     });
 
+    logRef.current = recordSweep ? { app: 'lumo', at: new Date().toISOString(), pods: connectedPods.map(({ id, slot }) => ({ id, slot })), commands: [], frames: [] } : null;
     sess.onFrame((ev) => {
+      logRef.current?.frames.push(ev);
       setLastFrame(ev);
       if (ev.projected) {
         setProjectedPins(ev.projected);
@@ -653,8 +664,11 @@ export function MeasureRoom({ pods, onDone, onCancel }: MeasureRoomProps): React
             maxLength={32}
           />
           {recordingPath && (
-            <p className="measure-rec-note">Recording saved: {recordingPath}</p>
+            <button className="measure-secondary" type="button" onClick={() => void sendRecording(recordingPath, logRef.current, layout).then(setSent)}>
+              Send the recording
+            </button>
           )}
+          {sent && <p className="measure-rec-note">{sent}</p>}
           <div className="measure-spacer" />
           <button className="measure-primary" type="button" onClick={() => handleSaveLayout(false)}>
             SAVE

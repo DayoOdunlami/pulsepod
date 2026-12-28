@@ -59,6 +59,12 @@ test('coming back after a while does not undo what the family changed', async ()
   b.sync.leaveFamily(); a.store.renameAthlete(sam, 'Samuel'); await a.run(); await b.sync.joinFamily(code); await b.run(); await a.run();
   for (const p of [a, b]) expect(p.store.loadAthletes().find((x) => x.id === sam)!.name).toBe('Samuel');
 });
+test('measured rooms follow the family too', async () => {
+  const a = await phone(), b = await phone(); const code = await a.sync.startFamily(); await a.run(); await b.sync.joinFamily(code); await b.run();
+  const room = { id: 'layout-1', name: 'Gym', at: 1, pods: [{ id: 'p', slot: 1, x: 0, y: 0, z: 0, sureCm: 2 }] };
+  a.store.saveLayout(room); await a.run(); await b.run(); expect(b.store.loadLayouts()).toEqual([room]);
+  b.store.deleteLayout(room.id); await b.run(); await a.run(); expect(a.store.loadLayouts()).toEqual([]);
+});
 test('a wrong code is refused before anything is sent', async () => {
   const a = await phone(); await expect(a.sync.joinFamily('ABCD')).rejects.toBe('short'); await expect(a.sync.joinFamily('A'.repeat(16))).rejects.toBe('unknown'); expect(a.sync.status().on).toBe(false);
 });

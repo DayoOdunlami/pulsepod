@@ -35,7 +35,6 @@ import com.google.ar.core.Coordinates2d;
 import com.google.ar.core.DepthPoint;
 import com.google.ar.core.Frame;
 import com.google.ar.core.HitResult;
-import com.google.ar.core.InstantPlacementPoint;
 import com.google.ar.core.Plane;
 import com.google.ar.core.Point;
 import com.google.ar.core.Pose;
@@ -140,7 +139,7 @@ public class RoomMeasurePlugin extends Plugin implements CameraRenderer.FrameDel
 
     private void checkAvailabilityAsync(final PluginCall call, final int attempt) {
         ArCoreApk.Availability avail = ArCoreApk.getInstance().checkAvailability(getContext());
-        if (avail.isTransient() && attempt < 5) {
+        if (avail.isTransient() && attempt < 25) {
             mainHandler.postDelayed(new Runnable() {
                 @Override
                 public void run() {
@@ -154,7 +153,8 @@ public class RoomMeasurePlugin extends Plugin implements CameraRenderer.FrameDel
         if (avail == ArCoreApk.Availability.SUPPORTED_INSTALLED) {
             support = "yes";
         } else if (avail == ArCoreApk.Availability.SUPPORTED_NOT_INSTALLED
-                || avail == ArCoreApk.Availability.SUPPORTED_APK_TOO_OLD) {
+                || avail == ArCoreApk.Availability.SUPPORTED_APK_TOO_OLD
+                || avail.isUnknown()) { // offline or slow: let the install step find out, rather than say this phone can't
             support = "needs-install";
         } else {
             support = "no";
@@ -264,7 +264,7 @@ public class RoomMeasurePlugin extends Plugin implements CameraRenderer.FrameDel
                     config.setPlaneFindingMode(Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL);
                     config.setUpdateMode(Config.UpdateMode.LATEST_CAMERA_IMAGE);
                     config.setFocusMode(Config.FocusMode.AUTO);
-                    config.setInstantPlacementMode(Config.InstantPlacementMode.LOCAL_Y_UP);
+                    config.setInstantPlacementMode(Config.InstantPlacementMode.DISABLED);
                     boolean depthSupported = newSession.isDepthModeSupported(Config.DepthMode.AUTOMATIC);
                     config.setDepthMode(depthSupported ? Config.DepthMode.AUTOMATIC : Config.DepthMode.DISABLED);
                     newSession.configure(config);
@@ -572,8 +572,9 @@ public class RoomMeasurePlugin extends Plugin implements CameraRenderer.FrameDel
             if (needGeometry) {
                 int rotation = Surface.ROTATION_0;
                 Activity act = getActivity();
-                if (act != null && act.getDisplay() != null) {
-                    rotation = act.getDisplay().getRotation();
+                if (act != null) {
+                    // Activity.getDisplay() only exists from Android 11, and we support 7.
+                    rotation = act.getWindowManager().getDefaultDisplay().getRotation();
                 }
                 s.setDisplayGeometry(rotation, vw, vh);
             }
@@ -791,7 +792,7 @@ public class RoomMeasurePlugin extends Plugin implements CameraRenderer.FrameDel
 
     /**
      * Picks the highest-reliability ARCore raycast hit at screen pixel (sx, sy):
-     * DepthPoint > Plane (inside polygon) > oriented Point > InstantPlacementPoint.
+     * DepthPoint > Plane (inside polygon) > oriented Point.
      */
     private static BestHit pickBestHit(Frame frame, float sx, float sy) {
         List<HitResult> hits = frame.hitTest(sx, sy);
@@ -832,19 +833,8 @@ public class RoomMeasurePlugin extends Plugin implements CameraRenderer.FrameDel
             }
         }
 
-        if (best != null) {
-            return best;
-        }
-
-        // Fallback to Instant Placement (~2.0m estimate) while planes are still forming
-        List<HitResult> instantHits = frame.hitTestInstantPlacement(sx, sy, 2.0f);
-        for (HitResult hr : instantHits) {
-            if (hr.getTrackable() instanceof InstantPlacementPoint) {
-                Pose p = hr.getHitPose();
-                return new BestHit(p.tx(), p.ty(), p.tz(), hr.getDistance(), "instant");
-            }
-        }
-        return null;
+        // Nothing real under the spot yet. A guessed distance would be metres out, so say nothing until the floor is known.
+        return best;
     }
 
     private static String mapTrackingReason(TrackingFailureReason reason) {

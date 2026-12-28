@@ -40,7 +40,12 @@ function dimCyanRgb(): RGB {
  * Finds Pod 1 in today's room, projects flat floor rings at each saved pod's exact metres,
  * and talks the user in ("Closer", "That's it") as they drop the rest of the pods.
  */
-export function GuideRoom({ layout, pods, onDone, onCancel }: GuideRoomProps): React.JSX.Element {
+export function GuideRoom({ layout, pods, onDone, onCancel: cancelled }: GuideRoomProps): React.JSX.Element {
+  // The parent draws again on every flash. A new onCancel each time must not restart the camera.
+  const cancelRef = useRef(cancelled);
+  cancelRef.current = cancelled;
+  const onCancel = useCallback(() => cancelRef.current(), []);
+  const steadyRef = useRef(0);
   const connected = useMemo(
     () => [...pods].filter((p) => p.connected).sort((a, b) => a.slot - b.slot),
     [pods]
@@ -241,7 +246,10 @@ export function GuideRoom({ layout, pods, onDone, onCancel }: GuideRoomProps): R
             cyanPeak.world.z - currTarget.pos.z
           );
           setDistanceNote(`${formatMetresHonest(errM)} from spot`);
-          if (errM <= 0.25 && lastCueRef.current !== 'done') {
+          // Close, and staying there: a pod carried past the ring is not a pod put down.
+          steadyRef.current = errM <= 0.12 ? steadyRef.current + 1 : 0;
+          if (steadyRef.current >= 6 && lastCueRef.current !== 'done') {
+            steadyRef.current = 0;
             lastCueRef.current = 'done';
             markCurrentPlaced();
           } else if (errM <= 0.9 && lastCueRef.current === 'none') {
@@ -293,7 +301,7 @@ export function GuideRoom({ layout, pods, onDone, onCancel }: GuideRoomProps): R
         <div className="measure-poster">
           <h1>SET UP {layout.name.toUpperCase()}</h1>
           <p>
-            Put pod one where you want to start. Lumo will show rings on the floor for the other{' '}
+            Put pod one down, then stand facing the way you will play. Lumo will show rings on the floor for the other{' '}
             {Math.max(0, layout.pods.length - 1)} pods.
           </p>
           <div className="measure-spacer" />

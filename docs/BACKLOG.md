@@ -2,13 +2,9 @@
 
 A place to put ideas down so they stop going round. Nothing here is promised. Each has the smallest test that would tell us if it is worth building.
 
-## Being built now
-
-- **Measure the room.** Antigravity, on `lumo-measure`. See `briefs/measure-the-room.md`.
-
 ## Built, 28 December
 
-Games survive a dropped pod. In app updates. Safe history and a copy you can keep. Progress on every run. Fresh against tired. Proper winners. How it plays. Family code.
+Games survive a dropped pod. In app updates. Safe history and a copy you can keep. Progress on every run. Fresh against tired. Proper winners. How it plays. Family code. Measure the room, which still needs its first try in a real room.
 
 ## Parked
 

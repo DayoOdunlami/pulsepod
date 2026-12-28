@@ -118,6 +118,9 @@ export interface SessionRecord {
   dropped?: number;
   /** There was hard work between the rounds, so round one is fresh and the rest are tired. */
   work?: boolean;
+  /** The measured room it was played in, and how far he went in it, in straight lines between pods. */
+  podLayoutId?: string;
+  covered?: { metres: number; perSecond: number };
   /** Everyone who played, when it was more than one person. */
   with?: string[];
   /** How a game between people ended. */

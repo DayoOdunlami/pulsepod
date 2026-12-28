@@ -36,20 +36,17 @@ export function travelled(
 
   if (hits.length < 2) return { metres: 0, perSecond: 0 };
 
+  // Only within a round. Between rounds he is resting or working, not running from pod to pod.
   let totalMetres = 0;
+  let ms = 0;
   for (let i = 1; i < hits.length; i++) {
-    const prev = byId.get(hits[i - 1].podId)!;
-    const curr = byId.get(hits[i].podId)!;
-    totalMetres += metres(prev, curr);
+    if (hits[i].round !== hits[i - 1].round) continue;
+    totalMetres += metres(byId.get(hits[i - 1].podId)!, byId.get(hits[i].podId)!);
+    ms += Math.max(0, hits[i].atElapsedMs - hits[i - 1].atElapsedMs);
   }
-
-  const spanMs = hits[hits.length - 1].atElapsedMs - hits[0].atElapsedMs;
-  const durationSec = spanMs > 0 ? spanMs / 1000 : Math.max(0, (run.finishedAt - run.startedAt) / 1000);
-  const perSecond = durationSec > 0 ? totalMetres / durationSec : 0;
-
   return {
     metres: Math.round(totalMetres * 100) / 100,
-    perSecond: Math.round(perSecond * 100) / 100,
+    perSecond: ms > 0 ? Math.round((totalMetres / ms) * 100000) / 100 : 0,
   };
 }
 

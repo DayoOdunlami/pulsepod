@@ -29,8 +29,12 @@ export function notes(s: SessionRecord): string[] {
   return out;
 }
 
+/** Straight lines between pods, so he ran at least this far. */
+export const distance = (c: { metres: number; perSecond: number }) => `At least ${c.metres < 10 ? c.metres.toFixed(1) : Math.round(c.metres)} metres, at ${c.perSecond.toFixed(1)} metres a second`;
+
 export function deeper(s: SessionRecord): string[] {
   const hits = good(s), t = s.stats, out: string[] = [];
+  if (s.covered) out.push(distance(s.covered));
   if (hits.length < 6) return out;
   if (t.fastestMs != null) out.push(`Quickest hit: ${s2(t.fastestMs)}`);
   const pods = new Map<number, number[]>();

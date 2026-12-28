@@ -45,3 +45,24 @@
    - Please stress-test `lumo-measure`, wire `MeasureRoom` / `GuideRoom` into `src/ui/` when happy, and trigger the signed Android build (`nativeVersion: 2`) for Dayo.
    - Once Dayo installs it, the app has a built-in **"Save a room recording for testing"** checkbox on the Measure screen — one 30 s sweep with 6 pods in a real room (lamp/window in view) and one 15 s sweep of 2 pods at 1 m, 2 m, and 5 m by tape measure will give both of us replayable ARCore `.mp4` files via `playbackUri`.
 
+
+**Claude, 28 Dec, 15:55. Reviewed, fixed and wired in.** Strong work: camera behind the web view, and clean geometry. I attacked it and these broke. Each has a test in `src/measure/break.test.ts` or `PodSpotDetectorTest`.
+
+| Found | How bad | Fix |
+| --- | --- | --- |
+| A steady blue green light swept past the camera was pinned as a pod | 104 of 400 sweeps | Judge over one and a half patterns with at least six switches |
+| A light flickering at random was pinned | 56 of 400 | Same |
+| Instant placement guesses were pinned and called accurate to 9 cm | Could be metres out | Turned off. It waits for the real floor |
+| The spot sat past the pod's edge, not its middle | 5 to 8 cm | Uses the middle of the whole bright patch |
+| Distance counted the move between rounds | 9 m instead of 6 m | Within a round only |
+| A new `onCancel` on each draw restarted the camera. Lumo draws on every flash | Sweep could never finish in the app | Kept in a ref |
+| `getDisplay()` needs Android 11 | Crash on older phones | Older call |
+| No signal looked the same as no support | Wrong message | Lets the install step decide |
+| Set up again accepted 25 cm, from a pod being carried past | Layout drifts | 12 cm, held for six frames |
+| Recordings sat where Android won't let him open them, with no record of the flashes | Nobody could replay them | "Send the recording" shares the film and a log of every flash and frame |
+
+**Still open, needs his room:**
+1. Do the pods flash with the camera open?
+2. A mirror that shows the pod when the pod itself is out of view. I think it would still be pinned.
+3. Pod height. A ray through the top of the pod meets the floor a few centimetres behind it when there is no depth.
+4. Drift on a long walk, as pins are plain positions, not ARCore anchors.

@@ -4,7 +4,7 @@ import { App as Shell } from '@capacitor/app';
 import { podManager } from '../ble/PodManager';
 import type { PodState } from '../ble/types';
 import { computeSessionStats, PRESET_DRILLS, type AthleteProfile, type DrillConfig, type HitRecord, type SessionRecord } from '../domain/drills';
-import { ending, freshAndTired, notes } from '../domain/story';
+import { distance, ending, freshAndTired, notes } from '../domain/story';
 import { DrillRunner } from '../engine/DrillRunner';
 import { deleteCustomDrill, loadAthletes, loadCustomDrills, loadSessions, saveSession } from '../storage/store';
 import { best, coverFor, coverOf, facts, mark, ORDER, s2 } from './covers';
@@ -12,6 +12,9 @@ import { HowItPlays } from './HowItPlays';
 import { Hunt, Play, whose } from './Play';
 import { Rounds, RunPicture } from './RunPicture';
 import { keep, say, settings } from './settings';
+import { GuideRoom, MeasureRoom, type Layout } from '../measure';
+import { saveLayout } from '../storage/store';
+import { howFar, standIn } from './room';
 import { keepInStep, watch } from '../sync/sync';
 import { check, type Update } from './updates';
 import { AllSheet, PeopleSheet, PodsSheet, RulesSheet } from './Sheets';
@@ -31,7 +34,7 @@ export function App() {
   const [pods, setPods] = useState(podManager.getPods()), [live, setLive] = useState(runner.getState());
   const [runs, setSessions] = useState(loadSessions), [people, setPeople] = useState(loadAthletes), [mine, setMine] = useState(loadCustomDrills);
   const [open, setOpen] = useState<Open>(''), [edits, setEdits] = useState<Record<string, DrillConfig>>({}), [onHit, setOnHit] = useState(false);
-  const [hunt, setHunt] = useState(false), [how, setHow] = useState(false), [found, setFound] = useState<SessionRecord | null>(null), [err, setErr] = useState('');
+  const [hunt, setHunt] = useState(false), [room, setRoom] = useState<'new' | Layout | null>(null), [how, setHow] = useState(false), [found, setFound] = useState<SessionRecord | null>(null), [err, setErr] = useState('');
   const [link, setLink] = useState({ busy: '', note: '', good: '' });
   const deck = useRef<HTMLDivElement>(null), saved = useRef(''), linking = useRef(false);
 
@@ -85,6 +88,7 @@ export function App() {
     const group = !mark(s) || s.mode === 'hot_cold_radar';
     if (!mark(s)) s.ending = ending(s, live, here.length > 1 ? here.map((p) => p.name) : []) ?? undefined;
     if (group && here.length > 1) s.with = here.map((p) => p.id);
+    howFar(s);
     const old = best(loadSessions(), s.drillId, s.athleteId, s.id), r = saveSession(s), m = mark(s); setSessions(r.sessions);
     if (!r.saved) setErr('This phone is full, so that run was not saved. Save a copy from People, then free some space.');
     const aloud = (x: string) => x.replace(/s$/, ' seconds');
@@ -96,9 +100,11 @@ export function App() {
   const done = found ?? (live.phase === 'finished' ? live.finishedSession : null);
   const leave = () => { runner.dismissFinished(); setFound(null); };
 
-  useEffect(() => { if (!native) return; const h = Shell.addListener('backButton', () => { if (open) setOpen(''); else if (hunt) setHunt(false); else if (done) leave(); else if (live.phase !== 'idle') void runner.stop(); else void Shell.minimizeApp(); }); return () => { void h.then((x) => x.remove()); }; });
+  useEffect(() => { if (!native) return; const h = Shell.addListener('backButton', () => { if (room) return; if (open) setOpen(''); else if (hunt) setHunt(false); else if (done) leave(); else if (live.phase !== 'idle') void runner.stop(); else void Shell.minimizeApp(); }); return () => { void h.then((x) => x.remove()); }; });
   const vars = { '--bg': cover.bg, '--on': cover.ink, '--tint': cover.tint, '--deep': cover.deep, '--pop': cover.pop } as React.CSSProperties;
 
+  if (room === 'new') return <main className="app"><MeasureRoom pods={pods} onCancel={() => { setRoom(null); setOpen('pods'); }} onDone={(l) => { if (!saveLayout(l)) setErr('This phone is full, so that room was not saved.'); standIn(l); setRoom(null); setOpen('pods'); }} /></main>;
+  if (room) return <main className="app"><GuideRoom layout={room} pods={pods} onCancel={() => { setRoom(null); setOpen('pods'); }} onDone={() => { standIn(room); setRoom(null); }} /></main>;
   if (hunt) return <main className="app" style={vars}><Hunt pods={pods} virtual={virtual} onStop={() => setHunt(false)} onDone={(f) => { setHunt(false); const s = huntRun(drill, f, here[0], virtual); setFound(s); record(s); }} /></main>;
   if (live.phase !== 'idle' && !done && live.drill) return <main className="app" style={vars}><Play live={live} runner={runner} pods={pods} virtual={virtual} here={here} /></main>;
   if (done) {
@@ -110,7 +116,7 @@ export function App() {
         <h1 data-num={!!m || undefined}>{m?.big ?? done.ending?.head ?? 'Done'}</h1>
         <p className="lead">{m ? `${m.unit}. ${done.dropped ? 'A pod dropped out, so this one does not count as a best.' : !b ? 'First one on the wall.' : m.v > mark(b)!.v ? `New best, was ${mark(b)!.big}.` : `Your best is ${mark(b)!.big}.`}` : done.ending?.lead}</p>
         {ft ? <Rounds run={done} /> : <RunPicture run={done} />}
-        {m && done.mode !== 'hot_cold_radar' && <ul className="notes">{ft && <li>{ft.cost > 15 ? `Being tired cost you ${s2(ft.cost)} a light` : ft.cost < -15 ? `You got quicker as you went, by ${s2(-ft.cost)} a light` : 'Tired, you were as quick as fresh'}</li>}{notes(done).slice(0, ft ? 2 : 3).map((n) => <li key={n}>{n}</li>)}</ul>}
+        {m && done.mode !== 'hot_cold_radar' && <ul className="notes">{ft && <li>{ft.cost > 15 ? `Being tired cost you ${s2(ft.cost)} a light` : ft.cost < -15 ? `You got quicker as you went, by ${s2(-ft.cost)} a light` : 'Tired, you were as quick as fresh'}</li>}{done.covered && <li>{distance(done.covered)}</li>}{notes(done).slice(0, ft || done.covered ? 2 : 3).map((n) => <li key={n}>{n}</li>)}</ul>}
         <footer><button className="go" onClick={() => { if (next) keep({ here: [...here.slice(1), here[0]].map((p) => p.id) }); leave(); if (next) { again(); setTimeout(() => document.querySelector<HTMLButtonElement>('.bar .go')?.click(), 0); } else void start(); }}>{next ? `${next.name}, your go` : 'Again'}</button><button className="line" onClick={leave}>Something else</button></footer>
       </div></main>);
   }
@@ -135,7 +141,7 @@ export function App() {
         <button className="go" data-wide={!enough || undefined} onClick={() => { if (enough) void start(); else { setOpen('pods'); if (!virtual) void connect(); } }}>{enough ? 'Go' : pods.length ? `Add ${need}` : 'Connect'}</button>
         <button onClick={() => setOpen('people')} aria-label={`People. ${here.map((p) => p.name).join(', ')}`}><span className="faces">{here.slice(0, 3).map((p) => <i key={p.id}>{p.name[0]}</i>)}</span>{here.length > 1 ? `${here.length} here` : here[0].name}</button>
       </div>
-      {open === 'pods' && <PodsSheet pods={pods} found={update} link={{ ...link, run: () => void connect() }} redraw={() => { setPods(podManager.getPods()); again(); }} close={() => setOpen('')} />}
+      {open === 'pods' && <PodsSheet measure={setRoom} pods={pods} found={update} link={{ ...link, run: () => void connect() }} redraw={() => { setPods(podManager.getPods()); again(); }} close={() => setOpen('')} />}
       {open === 'people' && <PeopleSheet all={people} here={here} sessions={sessions} setAll={setPeople} setHere={setHere} restored={() => { setSessions(loadSessions()); setPeople(loadAthletes()); setMine(loadCustomDrills()); }} close={() => setOpen('')} />}
       {open === 'rules' && <><RulesSheet drill={drill} pods={pods} onHit={onHit} setOnHit={setOnHit} set={(d) => setEdits((e) => ({ ...e, [d.id]: d }))} saved={(d) => { setMine(loadCustomDrills()); setEdits((e) => { const n = { ...e }; delete n[d.id]; delete n[drill.id]; return n; }); setOpen(''); setTimeout(() => jump(0), 50); }} close={() => setOpen('')} />{drill.isCustom && <button className="text bin" onClick={() => { setMine(deleteCustomDrill(drill.id)); setOpen(''); }}>Delete {drill.name}</button>}</>}
       {open === 'all' && <AllSheet drills={drills} now={at} go={jump} close={() => setOpen('')} />}

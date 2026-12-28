@@ -96,4 +96,14 @@ public class PodSpotDetectorTest {
         );
         assertTrue(spots.isEmpty());
     }
+
+    @Test
+    public void aimsAtTheMiddleOfAWashedOutPatch() {
+        int gw = 40, gh = 30;
+        int[] luma = new int[gw * gh];
+        for (int y = 0; y < gh; y++) for (int x = 0; x < gw; x++) luma[y * gw + x] = Math.hypot(x - 20, y - 15) <= 5 ? 255 : 60;
+        float[] mid = PodSpotDetector.patchCentre(luma, gw, gh, 23, 19);
+        org.junit.Assert.assertEquals(20f, mid[0], 0.3f);
+        org.junit.Assert.assertEquals(15f, mid[1], 0.3f);
+    }
 }

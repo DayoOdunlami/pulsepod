@@ -61,6 +61,35 @@ public final class PodSpotDetector {
         return raw >= 1.0f ? 1.0f : raw;
     }
 
+    /** Middle of the joined up bright patch around a cell, weighted by brightness. */
+    static float[] patchCentre(int[] luma, int gw, int gh, int gx, int gy) {
+        final int floor = Math.max(110, luma[gy * gw + gx] - 45);
+        final int limit = Math.max(16, gw * gh / 12);
+        final boolean[] seen = new boolean[gw * gh];
+        final int[] queue = new int[limit];
+        int head = 0, tail = 0;
+        queue[tail++] = gy * gw + gx;
+        seen[gy * gw + gx] = true;
+        double sum = 0, sx = 0, sy = 0;
+        while (head < tail) {
+            final int at = queue[head++];
+            final int x = at % gw, y = at / gw;
+            final double w = luma[at] - floor + 1;
+            sum += w;
+            sx += w * x;
+            sy += w * y;
+            for (int d = 0; d < 4; d++) {
+                final int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), ny = y + (d == 2 ? 1 : d == 3 ? -1 : 0);
+                if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+                final int n = ny * gw + nx;
+                if (seen[n] || luma[n] < floor || tail >= limit) continue;
+                seen[n] = true;
+                queue[tail++] = n;
+            }
+        }
+        return new float[] { (float) (sx / sum), (float) (sy / sum) };
+    }
+
     /**
      * Scans a YUV_420_888 frame on a coarse grid (`stridePx`, typically 4) and returns up to
      * `maxSpots` non-maximum-suppressed candidate spots.
@@ -169,8 +198,10 @@ public final class PodSpotDetector {
                         * (0.25f + 0.75f * maxChroma)
                         * (0.4f + 0.6f * Math.min(1.0f, prominence / 100.0f));
 
-                float imgU = (gx * stridePx + stridePx * 0.5f) / (float) width;
-                float imgV = (gy * stridePx + stridePx * 0.5f) / (float) height;
+                // The maximum sits on one edge of a washed out patch, so aim at the middle of the whole patch.
+                float[] mid = patchCentre(lumaGrid, gw, gh, gx, gy);
+                float imgU = (mid[0] * stridePx + 0.5f) / (float) width;
+                float imgV = (mid[1] * stridePx + 0.5f) / (float) height;
                 candidates.add(new Spot(imgU, imgV, y, maxChroma, rank));
             }
         }

@@ -193,7 +193,7 @@ export class PodFlashMatcher {
     const matchedIds = new Set<number>();
 
     for (const peak of peaks) {
-      if (!peak.world) continue;
+      if (!peak.world || peak.source === 'instant') continue; // a guessed distance is not a sighting
       const signal = (peak.luma / 255) * (0.35 + 0.65 * Math.max(0, Math.min(1, peak.chroma)));
 
       // Find nearest existing 3D world cluster
@@ -285,8 +285,15 @@ export class PodFlashMatcher {
     for (const c of this.clusters) {
       if (c.sightings.length < 3 || c.samples.length < 8) continue;
 
+      // Judge it over more than one whole pattern, with enough switching on and off. Anything shorter
+      // also matches a steady light that happens to pass through the picture.
+      if (c.samples[c.samples.length - 1].tMs - c.samples[0].tMs < FLASH_CYCLE_MS * 1.5) continue;
+      let switches = 0;
+      for (let i = 1; i < c.samples.length; i++) if (c.samples[i].signal > 0.12 !== c.samples[i - 1].signal > 0.12) switches++;
+      if (switches < 6) continue;
+
       const corr = correlateWithBleLag(c.samples, this.commands);
-      if (corr.ncc < 0.65 || corr.contrast < 0.22 || corr.onCount < 3 || corr.offCount < 3) {
+      if (corr.ncc < 0.78 || corr.contrast < 0.22 || corr.onCount < 3 || corr.offCount < 3) {
         continue;
       }
 

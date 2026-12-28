@@ -75,7 +75,7 @@ describe('measure/pattern', () => {
     });
 
     expect(match).not.toBeNull();
-    expect(lockedAtMs).toBeLessThan(2000);
+    expect(lockedAtMs).toBeLessThan(3000);
     expect(match!.x).toBeCloseTo(podPos.x, 1);
     expect(match!.z).toBeCloseTo(podPos.z, 1);
     expect(match!.correlation).toBeGreaterThan(0.75);

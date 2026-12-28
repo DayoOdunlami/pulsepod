@@ -4,8 +4,10 @@ import { podManager } from '../ble/PodManager';
 import { POD_COLORS } from '../ble/protocol';
 import type { PodState } from '../ble/types';
 import type { AthleteProfile, DrillConfig, SessionRecord } from '../domain/drills';
-import { addAthlete, deleteAthlete, renameAthlete, restoreBackup, saveCustomDrill, sessionToCsv } from '../storage/store';
+import { addAthlete, deleteAthlete, deleteLayout, loadLayouts, renameAthlete, restoreBackup, saveCustomDrill, sessionToCsv } from '../storage/store';
 import { saveCopy } from './backup';
+import { layoutSpanMetres, type Layout } from '../measure';
+import { roomNow, standIn } from './room';
 import { FamilyCode } from './FamilyCode';
 import { coverFor, coverOf, facts, mark } from './covers';
 import { RunSheet } from './RunSheet';
@@ -22,8 +24,17 @@ export function Sheet({ title, close, children }: { title: string; close: () => 
 const Pick = <T,>({ label, now, options, set }: { label: string; now: T; options: [T, string][]; set: (v: T) => void }) => (
   <fieldset><legend>{label}</legend><div className="picks">{options.map(([v, t]) => <button key={t} aria-pressed={v === now} onClick={() => set(v)}>{t}</button>)}</div></fieldset>);
 
+function Rooms({ pods, measure, redraw, pretend }: { pods: PodState[]; measure: (r: 'new' | Layout) => void; redraw: () => void; pretend: boolean }) {
+  const rooms = loadLayouts(), here = roomNow(), fits = (l: Layout) => pods.every((p) => l.pods.some((q) => q.id === p.id));
+  return (
+    <><h3>The room</h3>
+      {pretend ? <p>Switch to real pods to measure your room.</p> : <><p>{here ? `Playing in ${here.name}. Runs show how far and how fast you go, until you close the app or move the pods.` : 'Walk round with the camera once, and runs will show how far and how fast you go.'}</p>
+        <div className="pair"><button className="line" onClick={() => measure('new')}>Measure the room</button>{here && <button className="line" onClick={() => { standIn(null); redraw(); }}>Pods have moved</button>}</div></>}
+      {rooms.length > 0 && <ul className="rows">{rooms.map((l) => <li key={l.id}><span>{l.name}<small>{l.pods.length} pods, {layoutSpanMetres(l).toFixed(1)} m across</small></span>{!pretend && <button className="text" onClick={() => measure(l)}>Set up</button>}{fits(l) && here?.id !== l.id && <button className="text" onClick={() => { standIn(l); redraw(); }}>Use</button>}<button className="text" onClick={() => { deleteLayout(l.id); if (here?.id === l.id) standIn(null); redraw(); }}>Remove</button></li>)}</ul>}</>);
+}
+
 export interface Linking { busy: string; note: string; good: string; run: () => void }
-export function PodsSheet({ pods, link, found, redraw, close }: { pods: PodState[]; link: Linking; found: Update | null; redraw: () => void; close: () => void }) {
+export function PodsSheet({ pods, link, found, measure, redraw, close }: { measure: (r: 'new' | Layout) => void; pods: PodState[]; link: Linking; found: Update | null; redraw: () => void; close: () => void }) {
   const [seq, setSeq] = useState<string[] | null>(null), [tested, setTested] = useState<Record<string, boolean>>({}), [bright, setBright] = useState(podManager.getBrightness());
   const [up, setUp] = useState<Update | null>(found), [pct, setPct] = useState<number | null>(null), [err, setErr] = useState('');
   const virtual = podManager.getTransportKind() === 'virtual', native = Capacitor.isNativePlatform();
@@ -35,7 +46,7 @@ export function PodsSheet({ pods, link, found, redraw, close }: { pods: PodState
     if (s.includes(e.podId)) return;
     const next = [...s, e.podId]; seqRef.current = next; say(String(next.length)); void podManager.setColor(e.podId, POD_COLORS.green.rgb, 'green', false);
     if (next.length < podManager.getPods().length) return setSeq(next);
-    keep({ spots: {} }); podManager.reorderPods(next); setSeq(null); setTimeout(() => void podManager.turnOffAll(), 700); redraw();
+    keep({ spots: {} }); podManager.reorderPods(next); standIn(null); setSeq(null); setTimeout(() => void podManager.turnOffAll(), 700); redraw();
   }), []);
   const flash = (id: string) => { void podManager.setColor(id, POD_COLORS.white.rgb, 'white', false); setTimeout(() => void podManager.turnOff(id), 900); };
   const number = () => { setSeq([]); say('Hit them in order, left to right'); for (const p of pods) void podManager.setColor(p.id, POD_COLORS.white.rgb, 'white', false); };
@@ -54,6 +65,7 @@ export function PodsSheet({ pods, link, found, redraw, close }: { pods: PodState
         <ul className="rows">{pods.map((p) => <li key={p.id}><b>{p.slot}</b><span>{p.battery != null && !virtual ? `${p.battery}% charge` : 'Connected'}{tested[p.id] && <small>Hits work</small>}</span><button className="text" onClick={() => flash(p.id)}>Flash</button>{!virtual && <button className="text" onClick={() => void podManager.disconnectPod(p.id)}>Remove</button>}</li>)}</ul>
         <Pick label="Brightness" now={bright} options={[[0.35, 'Night'], [0.7, 'Indoors'], [1, 'Sunshine']]} set={(v) => { podManager.setBrightness(v); setBright(v); pods.forEach((p) => flash(p.id)); }} />
       </>}
+      {pods.length > 1 && <Rooms pods={pods} measure={measure} redraw={redraw} pretend={native && virtual} />}
       <h3>App</h3>
       {up?.kind === 'ready' && <p className="good">There is a new version. It is at the bottom of this page.</p>}
       <Pick label="Look" now={settings.look} options={[['posters', 'Posters'], ['night', 'Night'], ['day', 'Day']] as [Look, string][]} set={(look) => { keep({ look }); redraw(); }} />
