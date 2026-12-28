@@ -1,1 +1,1 @@
-{"version":"1.0.0-7ae8c97","nativeVersion":2,"notes":"Finds all your pods in one go, brings them back if they drop, and a hit check that reads every hit properly.","file":"lumo-1.0.0-7ae8c97.zip","checksum":"978569de17b0f09ac14ddc58690a5e1a4cae4db85d41274933ba631d475534bb"}
+{"version":"1.0.0-ee6cbaf","nativeVersion":2,"notes":"Tell it how many pods you have and it looks until it has them all. Says so if another app is holding some.","file":"lumo-1.0.0-ee6cbaf.zip","checksum":"425e1638e81b317a2fa4e9f60ca570387fc2af403cd0e8e288cf51dd62536e38"}
