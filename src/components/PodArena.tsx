@@ -65,9 +65,9 @@ function getSpatialPosition(
   const sideIdx = isLeft ? index : index - half;
   const sideTotal = isLeft ? half : total - half;
   const y =
-    sideTotal <= 1 ? 50 : 20 + (sideIdx / (sideTotal - 1)) * 60;
+    sideTotal <= 1 ? 54 : 25 + (sideIdx / (sideTotal - 1)) * 60;
   return {
-    left: isLeft ? 22 : 78,
+    left: isLeft ? 24 : 76,
     top: y,
   };
 }
@@ -193,7 +193,7 @@ export function PodArena({
 
       {isSpatial ? (
         <div
-          className={`pod-spatial-stage ${courtMode ? 'court-stage' : ''}`}
+          className={`pod-spatial-stage formation-${formation} ${courtMode ? 'court-stage' : ''}`}
           role="group"
           aria-label="Connected pods spatial layout"
         >
@@ -204,10 +204,10 @@ export function PodArena({
           )}
           {formation === 'court' && (
             <>
-              <span className="stage-marker mono" style={{ left: '22%', top: 8 }}>
+              <span className="stage-marker mono" style={{ left: '24%', top: 8 }}>
                 LEFT SIDE
               </span>
-              <span className="stage-marker mono" style={{ left: '78%', top: 8 }}>
+              <span className="stage-marker mono" style={{ left: '76%', top: 8 }}>
                 RIGHT SIDE
               </span>
             </>

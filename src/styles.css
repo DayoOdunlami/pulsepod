@@ -932,9 +932,39 @@ select:focus-visible {
   font-size: 0.84rem;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 520px) {
   .hide-xs {
     display: none;
+  }
+  .topbar {
+    padding: 8px 10px;
+    padding-top: max(8px, env(safe-area-inset-top));
+  }
+  .topbar-inner {
+    gap: 6px;
+  }
+  .brand {
+    gap: 6px;
+    font-size: 0.96rem;
+  }
+  .topbar-actions {
+    gap: 6px;
+  }
+  .athlete-picker {
+    padding: 0 7px;
+    gap: 4px;
+  }
+  .athlete-select {
+    max-width: 72px;
+    font-size: 0.8rem;
+  }
+  .status-chip {
+    padding: 0 8px;
+    gap: 5px;
+  }
+  .icon-btn {
+    width: 36px;
+    height: 36px;
   }
 }
 
@@ -974,26 +1004,35 @@ select:focus-visible {
 .pod-spatial-stage {
   position: relative;
   width: 100%;
-  min-height: 310px;
+  min-height: 320px;
   border-radius: var(--radius-md);
   border: 1px dashed var(--border);
   background: var(--bg);
   overflow: visible;
 }
 
+.pod-spatial-stage.formation-court {
+  min-height: 380px;
+}
+
 .pod-spatial-stage.court-stage {
-  min-height: 410px;
+  min-height: 440px;
 }
 
 .spatial-pod {
-  width: clamp(82px, 16vw, 108px);
-  height: clamp(82px, 16vw, 108px);
+  width: clamp(78px, 15vw, 102px);
+  height: clamp(78px, 15vw, 102px);
   padding: 6px;
 }
 
+.formation-court .spatial-pod {
+  width: clamp(74px, 14vw, 92px);
+  height: clamp(74px, 14vw, 92px);
+}
+
 .spatial-pod.court-pod {
-  width: clamp(96px, 18vw, 130px);
-  height: clamp(96px, 18vw, 130px);
+  width: clamp(92px, 17vw, 122px);
+  height: clamp(92px, 17vw, 122px);
 }
 
 .stage-marker {

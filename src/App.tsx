@@ -114,6 +114,10 @@ export function App() {
 
   // Personal Best for the currently selected (or active) drill + athlete
   const activeDrillId = live.drill?.id ?? selectedDrill.id;
+  const currentPb = useMemo(
+    () => getDrillPersonalBest(sessions, activeDrillId, activeAthlete.id),
+    [sessions, activeDrillId, activeAthlete.id]
+  );
   const priorPb = useMemo(
     () =>
       getDrillPersonalBest(
@@ -363,12 +367,12 @@ export function App() {
                 <h1 className="page-title">Reflex Training Arena</h1>
                 <p className="page-subtitle">
                   Training as <strong>{activeAthlete.name}</strong>
-                  {priorPb?.bestAvgMs ? (
+                  {currentPb?.bestAvgMs ? (
                     <>
                       {' '}
                       • Drill PB:{' '}
                       <span className="mono" style={{ fontWeight: 700 }}>
-                        {priorPb.bestAvgMs} ms
+                        {currentPb.bestAvgMs} ms
                       </span>
                     </>
                   ) : (
