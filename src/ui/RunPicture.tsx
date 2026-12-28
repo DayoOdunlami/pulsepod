@@ -1,4 +1,5 @@
 import type { SessionRecord } from '../domain/drills';
+import { rounds } from '../domain/story';
 import { place } from './floor';
 
 // The run as a drawing: the route between pods, thick where you were quick, thin where you were slow.
@@ -15,4 +16,14 @@ export function RunPicture({ run, small }: { run: SessionRecord; small?: boolean
       {!small && <><circle cx={sx} cy={sy} r="24" fill="var(--ink)" /><text x={sx} y={sy + 6} textAnchor="middle" fontSize="17" fontWeight="700" fill="var(--ground)">{(hi / 1000).toFixed(1)}</text></>}
     </svg>
   );
+}
+
+// Each round as a bar, taller is slower. The first is you fresh.
+export function Rounds({ run }: { run: SessionRecord }) {
+  const r = rounds(run), top = Math.max(...r.map((x) => x.ms)), w = 300 / r.length;
+  return (
+    <svg className="picture" viewBox="0 0 300 250" role="img" aria-label={`Average in each round: ${r.map((x) => `round ${x.round}, ${(x.ms / 1000).toFixed(2)} seconds`).join('; ')}`}>
+      {r.map((x, i) => { const h = (x.ms / top) * 180, cx = i * w + w / 2; return <g key={x.round} textAnchor="middle" fill="var(--ink)" fontWeight="700">
+        <rect x={cx - w * 0.38} y={215 - h} width={w * 0.76} height={h} rx="5" fill={i ? 'var(--ink)' : 'var(--pop)'} /><text x={cx} y={205 - h} fontSize={r.length > 6 ? 13 : 17}>{(x.ms / 1000).toFixed(2)}</text><text x={cx} y="240" fontSize="15">{i ? x.round : 'Fresh'}</text></g>; })}
+    </svg>);
 }

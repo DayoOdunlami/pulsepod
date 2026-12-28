@@ -8,7 +8,9 @@ const ring = (x: number, y: number, r: number, w = 10, o = 1) => <circle key={`r
 const line = (d: string, w = 10, o = 1, c = 'var(--ink)') => <path key={d} d={d} fill="none" stroke={c} strokeWidth={w} opacity={o} strokeLinecap="round" strokeLinejoin="round" />;
 
 // Each poster is a drawing of the game itself, on a 300 by 300 floor.
-export const COVERS: Record<DrillMode, Cover> = {
+export const COVERS: Record<DrillMode | 'fresh', Cover> = {
+  fresh: { name: 'Fresh, then tired', line: 'Chase lights. Work hard. Chase again. See what tired costs you.', zone: 'Train', people: '1', bg: '#0b4f6c', ink: W, tint: '#6cc9ee', deep: '#0b4f6c', pop: '#ff8a3d',
+    art: <>{[[40, 70], [95, 105], [150, 145], [205, 180], [260, 205]].map(([x, h], i) => <rect key={x} x={x - 20} y={270 - (i ? 270 - h : 0) - (i ? 0 : 200)} width="40" height={i ? 270 - h : 200} rx="6" fill={i ? 'var(--ink)' : 'var(--pop)'} opacity={i ? 0.9 - i * 0.14 : 1} />)}{line('M10 285h280', 10)}</> },
   speed_reflex: { name: 'Light chaser', line: 'One lights. Hit it. Find the next.', zone: 'Train', people: '1', bg: '#1d3bd1', ink: W, tint: '#7f95ff', deep: '#1d3bd1', pop: '#5dffb0',
     art: <>{line('M50 220L120 90L200 210L255 80', 20, 0.35)}{dot(50, 220)}{dot(120, 90)}{dot(200, 210)}{dot(255, 80, 44, 'var(--pop)')}</> },
   go_no_go: { name: 'Red light', line: 'Hit green. Freeze on red.', zone: 'Train', people: '1', bg: '#0b6e4a', ink: W, tint: '#4fdca2', deep: '#0b6e4a', pop: '#ff4b3a',
@@ -36,8 +38,10 @@ export const COVERS: Record<DrillMode, Cover> = {
   memory_sequence: { name: 'Copycat', line: 'Watch the lights. Play them back.', zone: 'Games', people: '1 or more', bg: '#2a2f8f', ink: W, tint: '#9aa2ff', deep: '#2a2f8f', pop: '#ff9ddf',
     art: <>{line('M60 70L230 100L90 170L240 240', 12, 0.4)}{dot(60, 70, 20)}{dot(230, 100, 30)}{dot(90, 170, 40)}{dot(240, 240, 52, 'var(--pop)')}</> },
 };
-export const coverOf = (d: DrillConfig): Cover => (d.isCustom ? { ...COVERS[d.mode], name: d.name } : COVERS[d.mode]);
-export const ORDER: DrillMode[] = ['speed_reflex', 'route', 'home_base', 'go_no_go', 'color_hunt', 'survival', 'all_out', 'hot_cold_radar', 'quiz_buzzer', 'hot_potato', 'tug_of_war', 'versus_2p', 'memory_sequence'];
+type Kind = { mode: DrillMode; work?: boolean };
+export const coverFor = (k: Kind): Cover => COVERS[k.work ? 'fresh' : k.mode];
+export const coverOf = (d: DrillConfig): Cover => (d.isCustom ? { ...coverFor(d), name: d.name } : coverFor(d));
+export const ORDER: (DrillMode | 'fresh')[] = ['speed_reflex', 'fresh', 'route', 'home_base', 'go_no_go', 'color_hunt', 'survival', 'all_out', 'hot_cold_radar', 'quiz_buzzer', 'hot_potato', 'tug_of_war', 'versus_2p', 'memory_sequence'];
 
 export const s2 = (ms: number | null | undefined) => (ms == null ? null : `${(ms / 1000).toFixed(2)}s`);
 // The one number that sums up a run, and whether bigger is better.
@@ -46,7 +50,8 @@ export function mark(s: SessionRecord): { big: string; unit: string; v: number }
   switch (s.mode) {
     case 'survival': return { big: String(t.totalHits), unit: t.totalHits === 1 ? 'light survived' : 'lights survived', v: t.totalHits };
     case 'memory_sequence': return { big: String(t.maxSequence), unit: 'in a row', v: t.maxSequence };
-    case 'quiz_buzzer': case 'hot_potato': case 'tug_of_war': case 'versus_2p': case 'hot_cold_radar': return null;
+    case 'quiz_buzzer': case 'hot_potato': case 'tug_of_war': case 'versus_2p': return null;
+    case 'hot_cold_radar': { const ms = s.hits.reduce((a, h) => a + (h.reactionMs ?? 0), 0); return ms ? { big: `${Math.round(ms / 1000)}s`, unit: `to find ${s.hits.length === 1 ? 'it' : `all ${s.hits.length}`}`, v: -ms } : null; }
     default: return t.avgMs == null ? null : { big: s2(t.avgMs)!, unit: 'average per light', v: -t.avgMs };
   }
 }
@@ -57,6 +62,7 @@ export function best(all: SessionRecord[], drillId: string, who: string, not?: s
   return b;
 }
 export function facts(d: DrillConfig) {
+  if (d.work) return `${d.rounds} rounds, ${d.restSec}s of work between`;
   if (d.mode === 'hot_cold_radar') return 'Find them all';
   if (d.mode === 'quiz_buzzer') return 'As long as you like';
   if (d.mode === 'hot_potato') return `${d.rounds} ${d.rounds === 1 ? 'round' : 'rounds'}`;

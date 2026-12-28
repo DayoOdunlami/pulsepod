@@ -27,7 +27,7 @@ test('a backup adds what is missing and never doubles up', async () => {
   const a = await import('./store'); a.saveSession(run(1)); a.addAthlete('Sam'); const copy = a.makeBackup();
   expect(a.restoreBackup(copy)).toEqual({ runs: 0, people: 0, games: 0 });
   box = {}; vi.resetModules(); const b = await import('./store'); b.saveSession(run(2));
-  expect(b.restoreBackup(copy)).toEqual({ runs: 1, people: 1, games: 0 });
+  expect(b.restoreBackup(copy)).toEqual({ runs: 1, people: 2, games: 0 });
   expect(b.loadSessions().map((r) => r.id)).toEqual(['r2', 'r1']); expect(b.loadAthletes().map((p) => p.name)).toEqual(['Me', 'Sam']);
 });
 test('a wrong or broken file changes nothing', async () => {

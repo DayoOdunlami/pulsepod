@@ -24,6 +24,8 @@ export interface DrillConfig {
   id: string;
   /** route mode: pod slots in the order they light */
   route?: number[];
+  /** The gap between rounds is hard work, not rest. */
+  work?: boolean;
   name: string;
   subtitle: string;
   world?: DrillWorld;
@@ -114,6 +116,12 @@ export interface SessionRecord {
   podCount: number;
   /** How many pods dropped out mid game. Such a run is kept but never counts as a best. */
   dropped?: number;
+  /** There was hard work between the rounds, so round one is fresh and the rest are tired. */
+  work?: boolean;
+  /** Everyone who played, when it was more than one person. */
+  with?: string[];
+  /** How a game between people ended. */
+  ending?: { head: string; lead: string };
   transportKind: 'capacitor' | 'web-bluetooth' | 'virtual';
   hits: HitRecord[];
   stats: SessionStats;
@@ -200,6 +208,12 @@ export const MODE_LABELS: Record<DrillMode, { label: string; summary: string; wo
 };
 
 export const PRESET_DRILLS: DrillConfig[] = [
+  {
+    id: 'preset-fresh-tired', name: 'Fresh, then tired', subtitle: 'Lights, hard work, lights again', mode: 'speed_reflex', work: true, isCustom: false,
+    minPods: 1, targetColors: ['green'], distractorColor: 'red', distractorChance: 0, player2Color: 'amber',
+    simultaneousLights: 1, transition: 'hit', lightTimeoutMs: 3000, delayMinMs: 120, delayMaxMs: 420,
+    endCondition: 'time', durationSec: 20, targetHits: 25, rounds: 5, restSec: 60, soundEnabled: true, voiceEnabled: false,
+  },
   {
     id: 'preset-route', name: 'Your route', subtitle: 'Pods light in the order you set', mode: 'route', isCustom: false,
     minPods: 2, targetColors: ['green'], distractorColor: 'red', distractorChance: 0, player2Color: 'amber',

@@ -4,9 +4,11 @@ import { podManager } from '../ble/PodManager';
 import { POD_COLORS } from '../ble/protocol';
 import type { PodState } from '../ble/types';
 import type { AthleteProfile, DrillConfig, SessionRecord } from '../domain/drills';
-import { addAthlete, deleteAthlete, restoreBackup, saveCustomDrill, sessionToCsv } from '../storage/store';
+import { addAthlete, deleteAthlete, renameAthlete, restoreBackup, saveCustomDrill, sessionToCsv } from '../storage/store';
 import { saveCopy } from './backup';
-import { COVERS, coverOf, facts, mark } from './covers';
+import { FamilyCode } from './FamilyCode';
+import { coverFor, coverOf, facts, mark } from './covers';
+import { RunSheet } from './RunSheet';
 import { Floor } from './Floor';
 import { RunPicture } from './RunPicture';
 import { keep, say, settings, type Look } from './settings';
@@ -69,21 +71,25 @@ export function PodsSheet({ pods, link, found, redraw, close }: { pods: PodState
 
 export function PeopleSheet({ all, here, sessions, setAll, setHere, restored, close }: { restored: () => void; all: AthleteProfile[]; here: AthleteProfile[]; sessions: SessionRecord[]; setAll: (a: AthleteProfile[]) => void; setHere: (ids: string[]) => void; close: () => void }) {
   const [drop, setDrop] = useState(''), [kept, setKept] = useState('');
-  const ids = here.map((p) => p.id), wall = sessions.filter((s) => ids.includes(s.athleteId));
+  const ids = here.map((p) => p.id), wall = sessions.filter((s) => ids.includes(s.athleteId) || s.with?.some((i) => ids.includes(i))), [look, setLook] = useState(''), [more, setMore] = useState(24);
+  const seen = sessions.find((s) => s.id === look);
+  if (seen) return <RunSheet run={seen} all={sessions} go={setLook} close={() => setLook('')} gone={restored} />;
   return (
     <Sheet title="Who is here?" close={close}>
       <div className="people">{all.map((p) => { const on = ids.indexOf(p.id); return <button key={p.id} aria-pressed={on >= 0} onClick={() => setHere(on >= 0 ? ids.filter((i) => i !== p.id) : [...ids, p.id])}>{p.name}{on >= 0 && ids.length > 1 && <small>{on + 1}</small>}</button>; })}</div>
       <form onSubmit={(e) => { e.preventDefault(); const f = e.currentTarget, n = String(new FormData(f).get('n')).trim(); if (!n) return; const r = addAthlete(n); setAll(r.athletes); setHere([...ids, r.created.id]); f.reset(); }}><input name="n" maxLength={16} placeholder="Add someone" aria-label="Add someone" autoComplete="off" /><button className="line">Add</button></form>
       <h3>The wall</h3>
-      {wall.length ? <div className="wall">{wall.slice(0, 40).map((s) => { const c = COVERS[s.mode], m = mark(s); return (
-        <figure key={s.id} style={{ '--ground': c.bg, '--ink': c.ink, '--pop': c.pop } as React.CSSProperties}>{s.hits.filter((h) => h.outcome === 'hit' && h.reactionMs).length > 1 ? <RunPicture run={s} small /> : <svg viewBox="-10 -10 320 320" aria-hidden="true">{c.art}</svg>}<figcaption><b>{m?.big ?? c.name}</b><span>{s.athleteName}, {m ? c.name : new Date(s.finishedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span></figcaption></figure>); })}</div>
+      {wall.length ? <div className="wall">{wall.slice(0, more).map((s) => { const c = coverFor(s), m = mark(s), day = new Date(s.finishedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); return (
+        <button key={s.id} className="tile" onClick={() => setLook(s.id)} style={{ '--ground': c.bg, '--ink': c.ink, '--pop': c.pop } as React.CSSProperties}>{s.hits.filter((h) => h.outcome === 'hit' && h.reactionMs).length > 1 ? <RunPicture run={s} small /> : <svg viewBox="-10 -10 320 320" aria-hidden="true">{c.art}</svg>}<b>{m?.big ?? s.ending?.head ?? c.name}</b><span>{m ? `${s.athleteName}, ${c.name}` : c.name}</span><span>{day}</span></button>); })}</div>
         : <p>Every run leaves a picture here. Go and make the first one.</p>}
+      {wall.length > more && <button className="line" onClick={() => setMore(more + 48)}>Show older</button>}
       {wall.length > 0 && <button className="text" onClick={() => void navigator.clipboard?.writeText(wall.map(sessionToCsv).join('\n'))}>Copy these results as a spreadsheet</button>}
-      <h3>Keep it safe</h3>
-      <p>Runs live on this phone only. Save a copy now and then, or to move to another phone.</p>
+      <FamilyCode />
+      <h3>Keep a copy</h3>
+      <p>A file with every run in it, to keep somewhere safe.</p>
       <div className="pair"><button className="line" onClick={() => void saveCopy().then(setKept)}>Save a copy</button><label className="line file">Bring a copy back<input type="file" accept="application/json,.json" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; try { const r = restoreBackup(await f.text()); restored(); setKept(r.runs + r.people + r.games ? `Added ${r.runs} ${r.runs === 1 ? 'run' : 'runs'}, ${r.people} ${r.people === 1 ? 'person' : 'people'} and ${r.games} of your own games.` : 'You already have everything in that copy.'); } catch (x) { setKept((x as Error).message); } }} /></label></div>
       {kept && <p className="good" role="status">{kept}</p>}
-      {all.length > 1 && <details><summary>Remove someone</summary>{all.map((p) => <button key={p.id} className="text" onClick={() => { if (drop !== p.id) return setDrop(p.id); setAll(deleteAthlete(p.id)); setHere(ids.filter((i) => i !== p.id)); setDrop(''); }}>{drop === p.id ? `Really remove ${p.name}?` : p.name}</button>)}</details>}
+      <details><summary>Change or remove someone</summary>{all.map((p) => <form key={p.id} onSubmit={(e) => e.preventDefault()}><input defaultValue={p.name} maxLength={16} aria-label={`Name for ${p.name}`} onBlur={(e) => { const n = e.target.value.trim(); if (n && n !== p.name) setAll(renameAthlete(p.id, n)); }} />{all.length > 1 && <button type="button" className="text" onClick={() => { if (drop !== p.id) return setDrop(p.id); setAll(deleteAthlete(p.id)); setHere(ids.filter((i) => i !== p.id)); setDrop(''); }}>{drop === p.id ? 'Really?' : 'Remove'}</button>}</form>)}</details>
     </Sheet>);
 }
 
@@ -92,12 +98,13 @@ export function RulesSheet({ drill, pods, onHit, set, setOnHit, saved, close }: 
   return (
     <Sheet title={coverOf(drill).name} close={close}>
       <p>{coverOf(drill).line}</p>
-      {timed && <Pick label="How long?" now={drill.endCondition === 'time' ? drill.durationSec : 0} options={[[15, '15s'], [30, '30s'], [45, '45s'], [60, '60s'], [120, '2 min']]} set={(durationSec) => p({ durationSec, endCondition: 'time' })} />}
+      {drill.work && <><Pick label="Work for" now={drill.restSec} options={[[30, '30s'], [60, '60s'], [90, '90s'], [120, '2 min']]} set={(restSec) => p({ restSec })} /><Pick label="Rounds" now={drill.rounds} options={[[3, '3'], [5, '5'], [8, '8']]} set={(rounds) => p({ rounds })} /><Pick label="Lights for" now={drill.durationSec} options={[[15, '15s'], [20, '20s'], [30, '30s']]} set={(durationSec) => p({ durationSec })} /><p>Do whatever work you like between rounds: row, burpees, sled. The first round is you fresh.</p></>}
+      {timed && !drill.work && <Pick label="How long?" now={drill.endCondition === 'time' ? drill.durationSec : 0} options={[[15, '15s'], [30, '30s'], [45, '45s'], [60, '60s'], [120, '2 min']]} set={(durationSec) => p({ durationSec, endCondition: 'time' })} />}
       {m === 'color_hunt' && <Pick label="How many?" now={drill.targetHits} options={[[8, '8'], [15, '15'], [25, '25']]} set={(targetHits) => p({ targetHits })} />}
       {m === 'route' && <><fieldset><legend>The order</legend><p>{route.length ? route.join(', then ') : 'Straight through, first pod to last. Tap below to make your own.'}</p><div className="picks">{pods.map((_, i) => <button key={i} onClick={() => p({ route: [...route, i + 1], targetHits: (route.length + 1) * 3 })}>{i + 1}</button>)}{route.length > 0 && <button onClick={() => p({ route: [], targetHits: pods.length * 3 })}>Clear</button>}</div></fieldset>
         <Pick label="Laps" now={drill.targetHits / (route.length || pods.length || 6)} options={[[1, '1'], [3, '3'], [5, '5'], [10, '10']]} set={(n) => p({ targetHits: n * (route.length || pods.length || 6) })} /></>}
-      {['speed_reflex', 'home_base', 'go_no_go', 'all_out', 'hot_potato', 'route'].includes(m) && <Pick label="Rounds" now={drill.rounds} options={[[1, '1'], [2, '2'], [3, '3'], [5, '5']]} set={(rounds) => p({ rounds })} />}
-      {drill.rounds > 1 && m !== 'hot_potato' && <Pick label="Rest between" now={drill.restSec} options={[[8, '8s'], [15, '15s'], [30, '30s'], [60, '60s']]} set={(restSec) => p({ restSec })} />}
+      {['speed_reflex', 'home_base', 'go_no_go', 'all_out', 'hot_potato', 'route'].includes(m) && !drill.work && <Pick label="Rounds" now={drill.rounds} options={[[1, '1'], [2, '2'], [3, '3'], [5, '5']]} set={(rounds) => p({ rounds })} />}
+      {drill.rounds > 1 && !drill.work && m !== 'hot_potato' && <Pick label="Rest between" now={drill.restSec} options={[[8, '8s'], [15, '15s'], [30, '30s'], [60, '60s']]} set={(restSec) => p({ restSec })} />}
       {m === 'speed_reflex' && <Pick label="Lit at once" now={drill.simultaneousLights} options={[[1, '1'], [2, '2'], [3, '3']]} set={(simultaneousLights) => p({ simultaneousLights })} />}
       {m === 'speed_reflex' && <Pick label="Light goes out" now={drill.transition === 'hit' ? 0 : drill.lightTimeoutMs} options={[[0, 'When hit'], [1500, 'After 1.5s'], [3000, 'After 3s']]} set={(v) => p(v ? { transition: 'hit_or_timeout', lightTimeoutMs: v } : { transition: 'hit' })} />}
       {['speed_reflex', 'route', 'go_no_go'].includes(m) && <Pick label="Pause before the next" now={drill.delayMaxMs} options={[[0, 'None'], [420, 'Short'], [2000, 'Surprise me']]} set={(v) => p({ delayMinMs: v ? 120 : 0, delayMaxMs: v })} />}
@@ -109,5 +116,5 @@ export function RulesSheet({ drill, pods, onHit, set, setOnHit, saved, close }: 
 }
 
 export function AllSheet({ drills, now, go, close }: { drills: DrillConfig[]; now: number; go: (i: number) => void; close: () => void }) {
-  return <Sheet title="Everything" close={close}>{(['Yours', 'Train', 'Games'] as const).map((z) => { const l = drills.map((d, i) => [d, i] as const).filter(([d]) => (d.isCustom ? 'Yours' : COVERS[d.mode].zone) === z); return l.length > 0 && <div key={z}><h3>{z}</h3><div className="grid">{l.map(([d, i]) => { const c = coverOf(d); return <button key={d.id} aria-current={i === now || undefined} style={{ '--ground': c.bg, '--ink': c.ink, '--pop': c.pop } as React.CSSProperties} onClick={() => go(i)}><svg viewBox="-10 -10 320 320" aria-hidden="true">{c.art}</svg><b>{c.name}</b><span>{facts(d)}</span></button>; })}</div></div>; })}</Sheet>;
+  return <Sheet title="Everything" close={close}>{(['Yours', 'Train', 'Games'] as const).map((z) => { const l = drills.map((d, i) => [d, i] as const).filter(([d]) => (d.isCustom ? 'Yours' : coverFor(d).zone) === z); return l.length > 0 && <div key={z}><h3>{z}</h3><div className="grid">{l.map(([d, i]) => { const c = coverOf(d); return <button key={d.id} aria-current={i === now || undefined} style={{ '--ground': c.bg, '--ink': c.ink, '--pop': c.pop } as React.CSSProperties} onClick={() => go(i)}><svg viewBox="-10 -10 320 320" aria-hidden="true">{c.art}</svg><b>{c.name}</b><span>{facts(d)}</span></button>; })}</div></div>; })}</Sheet>;
 }

@@ -18,6 +18,8 @@ The Android file is built in Dayo's private harbour repo, because that is where 
 | --- | --- |
 | `src/ui` | Everything you see and hear |
 | `src/engine`, `src/domain`, `src/ble`, `src/storage` | The engine, brought over from PulsePod 1.3 (commit 7ded097), plus the route game |
+| `src/sync`, `supabase` | The family code and its server |
+| `src/measure` | Measure the room, being built on `lumo-measure` |
 | `PRODUCT.md`, `WORLD.md` | What it is for, how it hangs together, how it looks |
 
 ## Updates inside the app

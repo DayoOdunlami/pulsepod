@@ -7,6 +7,7 @@ import type { PodState } from '../ble/types';
 import type { AthleteProfile } from '../domain/drills';
 import type { DrillRunner, LiveSessionState } from '../engine/DrillRunner';
 import { audioCues } from '../engine/audio';
+import { guards } from '../domain/story';
 import { coverOf } from './covers';
 import { Floor } from './Floor';
 import { say, settings } from './settings';
@@ -14,6 +15,8 @@ import { say, settings } from './settings';
 const HEX: Record<PodColorId, string> = { cyan: '#0a7f99', green: '#0a7a3f', red: '#b51d1d', amber: '#ffb21a', blue: '#1d3bd1', magenta: '#b8186f', violet: '#6a2bc4', white: '#ffffff' };
 const dark = (c: PodColorId) => c === 'amber' || c === 'white';
 const SEATS: PodColorId[] = ['cyan', 'amber', 'green', 'magenta', 'violet', 'blue'];
+
+export const whose = (here: AthleteProfile[], slots: number[]) => guards(here.map((p) => p.name), slots).filter(([, s]) => s.length).map(([n, s]) => `${n} ${s.join(' and ')}`).join(', ');
 
 // The caller. Speaks only at moments worth hearing, so nobody has to look at the phone.
 export function useCaller(live: LiveSessionState, names: string[]) {
@@ -25,7 +28,8 @@ export function useCaller(live: LiveSessionState, names: string[]) {
     if (live.phase === 'armed' && a.phase !== 'armed') say(`${names[0]}, hit any light to start`);
     if (live.phase === 'countdown' && (a.phase !== 'countdown' || a.countdownValue !== live.countdownValue)) say(String(live.countdownValue));
     if (live.phase === 'running' && a.phase !== 'running' && d.mode !== 'color_hunt') say(d.mode === 'quiz_buzzer' ? 'Buzzers ready' : 'Go');
-    if (live.phase === 'resting' && a.phase !== 'resting') say(`Rest. ${live.restRemainingSec} seconds`);
+    if (live.phase === 'resting' && a.phase !== 'resting') say(`${d.work ? 'Work hard' : 'Rest'}. ${live.restRemainingSec} seconds`);
+    if (live.phase === 'resting' && d.work && live.restRemainingSec === 10 && d.restSec > 15) once(`near${live.currentRound}`, 'Ten seconds. Get to your pods');
     if (live.phase !== 'running') return;
     if (live.remainingMs != null && live.remainingMs < 10000 && d.durationSec > 15) once(`ten${live.currentRound}`, 'Ten seconds');
     if (d.mode === 'survival' && live.survivalLives < a.survivalLives) say(live.survivalLives === 1 ? 'Last life' : `${live.survivalLives} left`);
@@ -44,9 +48,9 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
   const style = flood && !(m === 'hot_potato' && flood === 'amber') ? { background: HEX[flood], color: dark(flood) ? '#121633' : '#fff', '--ink': dark(flood) ? '#121633' : '#fff' } as React.CSSProperties : undefined;
 
   let big = String(live.hitCount), under = '';
-  if (live.phase === 'countdown') { big = String(live.countdownValue); under = c.line; }
+  if (live.phase === 'countdown') { big = String(live.countdownValue); under = m === 'hot_potato' && here.length > 1 ? whose(here, live.roster.map((r) => r.slot)) : c.line; }
   else if (live.phase === 'armed') { big = 'Hit'; under = 'any light to start'; }
-  else if (live.phase === 'resting') { big = String(live.restRemainingSec); under = `Rest. Round ${live.currentRound + 1} of ${live.totalRounds} next`; }
+  else if (live.phase === 'resting') { big = String(live.restRemainingSec); under = d.work ? `Work. Lights next, round ${live.currentRound + 1} of ${live.totalRounds}` : `Rest. Round ${live.currentRound + 1} of ${live.totalRounds} next`; }
   else if (m === 'color_hunt' && live.cuePromptColor) big = POD_COLORS[live.cuePromptColor].name;
   else if (m === 'go_no_go' && live.cuePrompt.startsWith('HOLD')) big = 'Freeze';
   else if (m === 'memory_sequence') { big = String(live.sequenceLength); under = live.watchingSequence ? 'Watch' : `Your turn, ${live.sequenceLength - live.sequenceProgress} to go`; }
@@ -77,10 +81,10 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
 
 const HEAT = { freezing: ['#1d3bd1', 'Freezing'], cold: ['#0a6c8f', 'Cold'], warm: ['#d97a00', 'Warm'], hot: ['#d6481a', 'Hot'], burning: ['#b51d1d', 'Burning'] } as const;
 // Hotter, colder: the one game where the phone comes with you. The whole screen is the temperature.
-export function Hunt({ pods, virtual, onDone, onStop }: { pods: PodState[]; virtual: boolean; onDone: (n: number, ms: number) => void; onStop: () => void }) {
+export function Hunt({ pods, virtual, onDone, onStop }: { pods: PodState[]; virtual: boolean; onDone: (found: { pod: PodState; ms: number }[]) => void; onStop: () => void }) {
   const [queue] = useState(() => pods.map((p) => p.id).sort(() => Math.random() - 0.5));
   const [found, setFound] = useState(0), [ready, setReady] = useState(false), [r, setR] = useState<HeatReading | null>(null);
-  const now = useRef<HeatReading | null>(null), start = useRef(0), sim = useRef(-88), band = useRef('');
+  const now = useRef<HeatReading | null>(null), start = useRef(0), times = useRef<{ pod: PodState; ms: number }[]>([]), sim = useRef(-88), band = useRef('');
   const target = queue[found];
   useEffect(() => { void podManager.turnOffAll(); return () => { void podManager.turnOffAll(); }; }, []);
   useEffect(() => {
@@ -94,7 +98,8 @@ export function Hunt({ pods, virtual, onDone, onStop }: { pods: PodState[]; virt
     ping = setTimeout(beat, 500);
     const off = podManager.onTap((e) => { if (e.podId !== target) return; audioCues.finish(settings.sound); void podManager.setColor(target, POD_COLORS.green.rgb, 'green', false);
       setTimeout(() => void podManager.turnOff(target), 900); now.current = null; setR(null);
-      if (found + 1 === queue.length) onDone(queue.length, Date.now() - start.current); else { say(`Found it. ${queue.length - found - 1} to go`); setFound(found + 1); } });
+      const pod = podManager.getPods().find((p) => p.id === target); if (pod) times.current.push({ pod, ms: Date.now() - start.current }); start.current = Date.now();
+      if (found + 1 === queue.length) onDone(times.current); else { say(`Found it. ${queue.length - found - 1} to go`); setFound(found + 1); } });
     return () => { on = false; clearInterval(id); clearTimeout(ping); off(); };
   }, [ready, target]);
   if (!ready) return <div className="play" style={{ background: '#0a6c8f' }}><div className="now"><strong data-long>Hide them</strong><p>Put {pods.length} {pods.length === 1 ? 'pod' : 'pods'} around the house. Their lights are off.</p></div><footer><button className="go" onClick={() => { start.current = Date.now(); setReady(true); say('Hunt'); }}>Start the hunt</button><button className="line" onClick={onStop}>Stop</button></footer></div>;

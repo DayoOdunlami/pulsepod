@@ -77,6 +77,8 @@ export interface LiveSessionState {
   roster: { id: string; slot: number; name: string }[];
   /** Numbers of pods that dropped out during this game. */
   dropped: number[];
+  /** Hot potato: the pod that blew, one for each round. */
+  caught: number[];
   /** The latest drop, for the caller to say. Outlives the game when the drop ended it. */
   dropNote: { at: number; text: string; ended: boolean } | null;
 }
@@ -515,6 +517,7 @@ export class DrillRunner {
       finishedAt: Date.now(),
       podCount: this.state.roster.length,
       dropped: this.state.dropped.length || undefined,
+      work: drill.work,
       transportKind: this.manager.getTransportKind(),
       hits: [...this.state.hits],
       stats,
@@ -921,6 +924,7 @@ export class DrillRunner {
     const pods = this.manager.getPods().filter((p) => p.connected);
     const caughtPod = pods.find((p) => p.id === this.hotPotatoPodId);
 
+    if (caughtPod) this.state.caught = [...this.state.caught, caughtPod.slot];
     for (const p of pods) {
       void this.manager.setColor(p.id, POD_COLORS.red.rgb, 'red', false);
     }
@@ -1360,6 +1364,7 @@ export class DrillRunner {
       finishedSession: null,
       roster: [],
       dropped: [],
+      caught: [],
       dropNote: null,
     };
   }

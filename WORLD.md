@@ -9,4 +9,5 @@
 - Big Shoulders for names and numbers, Hanken Grotesk for reading. One number on screen during play.
 - Looks (Posters, Night, Day) only reassign ground and ink. They never move anything.
 - The caller speaks at moments: start, ten seconds, a lost life, a winner, the result. Never a running commentary.
+- Motion explains or it goes. Pods light, a hand moves, a ring marks a hit. Nothing moves while you are only browsing.
 - Not doing: tabs, dashboards, glows, badges, streaks, confetti.
