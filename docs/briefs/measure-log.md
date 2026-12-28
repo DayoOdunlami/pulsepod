@@ -66,3 +66,11 @@
 2. A mirror that shows the pod when the pod itself is out of view. I think it would still be pinned.
 3. Pod height. A ray through the top of the pod meets the floor a few centimetres behind it when there is no depth.
 4. Drift on a long walk, as pins are plain positions, not ARCore anchors.
+
+**Claude, 28 Dec, evening. Dayo tried it on real pods: finding them worked.** He asked for distances between every pod and for pods to check each other.
+
+- `solve.ts` replaces one look per pod. It uses every look from every place, solves for pod height and the phone's drift, and gives each distance its own margin. In 40 made up rooms the average error fell from about 5 cm to under 2 cm (worst 5%: 11 cm to 5 cm). That is my noise model, not a real room.
+- Found pods stay softly lit (first, previous, latest), then a last look across all of them. At most five are lit, because the detector returns six spots.
+- `RoomMap` shows every distance. No Android change, so it arrives as an in app update.
+- Hit check: the old one asked for three soft then three hard, so a counter always passed as force. It now mixes six and six, and lists the pod's Bluetooth services, reading only.
+- Open: tape check at 2 m, mirrors, and whether steady lights upset the flash finding on a real phone.

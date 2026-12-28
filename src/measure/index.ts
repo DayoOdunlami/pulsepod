@@ -11,3 +11,4 @@ export {
 } from './geometry';
 export { MeasureRoom } from './MeasureRoom';
 export { GuideRoom, type GuideRoomProps } from './GuideRoom';
+export { RoomMap } from './RoomMap';

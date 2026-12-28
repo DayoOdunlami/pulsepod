@@ -45,7 +45,8 @@ describe('measure/bridge simulated 6-pod sweep', () => {
         const matcher = new PodFlashMatcher();
         // Aim phone loosely toward each pod's quadrant
         const tp = truth.find((t) => t.id === pod.id)!;
-        const aimYaw = Math.atan2(tp.pos.x, -(tp.pos.z - 1.1));
+        let aimYaw = 0; // turning also steps the pretend phone sideways, so settle on the angle
+        for (let k = 0; k < 40; k++) aimYaw = (aimYaw + Math.atan2(tp.pos.x - Math.sin(aimYaw) * 1.1, -(tp.pos.z - 1.1))) / 2;
         session.setSimYaw!(aimYaw);
 
         const match = await new Promise<{ x: number; y: number; z: number; sureCm: number }>((resolve, reject) => {

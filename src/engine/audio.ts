@@ -3,6 +3,8 @@
  */
 class AudioCueEngine {
   private ctx: AudioContext | null = null;
+  /** Silences everything at once, even in the middle of a run. */
+  quiet = false;
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -26,6 +28,7 @@ class AudioCueEngine {
     gainPeak = 0.14,
     delayMs = 0
   ): void {
+    if (this.quiet) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
 

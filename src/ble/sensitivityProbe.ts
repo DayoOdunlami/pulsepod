@@ -1,213 +1,27 @@
 import type { ParsedTapPacket } from './protocol';
 
-export interface ProbeSample {
-  stage: 'soft' | 'hard';
-  index: number;
-  packet: ParsedTapPacket;
-  at: number;
-}
-
-export interface ByteChannelSummary {
-  label: string;
-  softValues: number[];
-  hardValues: number[];
-  softAvg: number;
-  hardAvg: number;
-  separated: boolean;
-  direction: 'higher_on_hard' | 'lower_on_hard' | 'overlap' | 'constant';
-}
-
-export type ProbeVerdictKind = 'force_detected' | 'varies_unclear' | 'constant_or_absent';
-
-export interface SensitivityProbeResult {
-  verdict: ProbeVerdictKind;
-  headline: string;
-  explanation: string;
-  channels: ByteChannelSummary[];
-  bestChannel: ByteChannelSummary | null;
-}
-
-function mean(nums: number[]): number {
-  return nums.length > 0 ? Math.round((nums.reduce((a, b) => a + b, 0) / nums.length) * 10) / 10 : 0;
-}
-
-function analyzeChannel(
-  label: string,
-  softValues: number[],
-  hardValues: number[]
-): ByteChannelSummary {
-  const softAvg = mean(softValues);
-  const hardAvg = mean(hardValues);
-  const all = [...softValues, ...hardValues];
-  const allSame = all.every((v) => v === all[0]);
-
-  if (allSame) {
-    return {
-      label,
-      softValues,
-      hardValues,
-      softAvg,
-      hardAvg,
-      separated: false,
-      direction: 'constant',
-    };
-  }
-
-  const softMax = Math.max(...softValues);
-  const softMin = Math.min(...softValues);
-  const hardMax = Math.max(...hardValues);
-  const hardMin = Math.min(...hardValues);
-
-  if (hardMin > softMax && hardAvg - softAvg >= 3) {
-    return {
-      label,
-      softValues,
-      hardValues,
-      softAvg,
-      hardAvg,
-      separated: true,
-      direction: 'higher_on_hard',
-    };
-  }
-
-  if (softMin > hardMax && softAvg - hardAvg >= 3) {
-    return {
-      label,
-      softValues,
-      hardValues,
-      softAvg,
-      hardAvg,
-      separated: true,
-      direction: 'lower_on_hard',
-    };
-  }
-
-  return {
-    label,
-    softValues,
-    hardValues,
-    softAvg,
-    hardAvg,
-    separated: false,
-    direction: 'overlap',
-  };
-}
-
 /**
- * Automatically compares 3 soft taps vs 3 hard strikes across trailing BLE bytes 5, 6, 7
- * (plus 16-bit pairs) to determine whether BlazePod hardware reports tap impact force.
+ * Do the pods say how hard they were hit? Each hit carries three bytes nobody has worked out.
+ * Soft and hard hits are mixed up on purpose. All the soft ones first would let a simple counter, a warming sensor
+ * or chance pass for force. Mixed, six against six, chance alone would fool this about once in fifty checks.
  */
-export function analyzeSensitivityProbe(samples: ProbeSample[]): SensitivityProbeResult {
-  const soft = samples.filter((s) => s.stage === 'soft');
-  const hard = samples.filter((s) => s.stage === 'hard');
+export type Force = 'soft' | 'hard';
+export const ASK: Force[] = ['soft', 'hard', 'hard', 'soft', 'hard', 'soft', 'soft', 'hard', 'soft', 'hard', 'hard', 'soft'];
+export interface ProbeHit { force: Force; packet: ParsedTapPacket }
+export interface Channel { name: string; soft: number[]; hard: number[]; tells: boolean; changes: boolean }
+export interface ProbeResult { force: 'yes' | 'unclear' | 'no'; channels: Channel[]; best: Channel | null }
 
-  const maxTrailing = Math.min(
-    ...samples.map((s) => s.packet.trailingBytes.length)
-  );
-
-  if (!Number.isFinite(maxTrailing) || maxTrailing <= 0 || soft.length === 0 || hard.length === 0) {
-    return {
-      verdict: 'constant_or_absent',
-      headline: 'No trailing force bytes present',
-      explanation:
-        'Your pod sent fewer than 6 bytes per tap, so no impact-force field is exposed over BLE.',
-      channels: [],
-      bestChannel: null,
-    };
-  }
-
-  const channels: ByteChannelSummary[] = [];
-  for (let i = 0; i < maxTrailing; i++) {
-    channels.push(
-      analyzeChannel(
-        `Byte ${5 + i}`,
-        soft.map((s) => s.packet.trailingBytes[i]),
-        hard.map((s) => s.packet.trailingBytes[i])
-      )
-    );
-  }
-
-  if (maxTrailing >= 2) {
-    channels.push(
-      analyzeChannel(
-        'Bytes 5–6 (u16 LE)',
-        soft.map((s) => s.packet.trailingBytes[0] | (s.packet.trailingBytes[1] << 8)),
-        hard.map((s) => s.packet.trailingBytes[0] | (s.packet.trailingBytes[1] << 8))
-      )
-    );
-  }
-
-  if (maxTrailing >= 3) {
-    channels.push(
-      analyzeChannel(
-        'Bytes 6–7 (u16 LE)',
-        soft.map((s) => s.packet.trailingBytes[1] | (s.packet.trailingBytes[2] << 8)),
-        hard.map((s) => s.packet.trailingBytes[1] | (s.packet.trailingBytes[2] << 8))
-      )
-    );
-  }
-
-  const separated = channels.filter((c) => c.separated);
-  if (separated.length > 0) {
-    // Prefer single byte over u16 if both separate cleanly, else largest relative delta
-    const best = separated.sort(
-      (a, b) => Math.abs(b.hardAvg - b.softAvg) - Math.abs(a.hardAvg - a.softAvg)
-    )[0];
-    return {
-      verdict: 'force_detected',
-      headline: `Impact difference detected in ${best.label}!`,
-      explanation: `Soft avg ${best.softAvg} vs Hard avg ${best.hardAvg} with clean separation. That means we CAN build adjustable software tap sensitivity and a Strike Power mode!`,
-      channels,
-      bestChannel: best,
-    };
-  }
-
-  const anyVarying = channels.some((c) => c.direction === 'overlap');
-  if (anyVarying) {
-    return {
-      verdict: 'varies_unclear',
-      headline: 'Trailing bytes changed, but soft and hard overlapped',
-      explanation:
-        'Bytes 5–7 varied between taps without a clean soft-vs-hard split (they may be a counter, signed axis, or noisy force reading). Copy the report below so we can inspect the exact pattern, or retry with a feather tap vs. a firm smack.',
-      channels,
-      bestChannel: null,
-    };
-  }
-
-  return {
-    verdict: 'constant_or_absent',
-    headline: 'No force difference — sensitivity is fixed in pod firmware',
-    explanation:
-      'All trailing bytes stayed identical between soft taps and hard strikes. Your pods only report tap timing, not impact strength, so hardware sensitivity is fixed.',
-    channels,
-    bestChannel: null,
-  };
-}
-
-export function formatProbeReport(
-  podName: string,
-  isVirtual: boolean,
-  samples: ProbeSample[],
-  result: SensitivityProbeResult
-): string {
-  const lines = [
-    `PulsePod Touch Sensitivity Probe (${isVirtual ? 'SIMULATOR' : 'PHYSICAL BLAZEPOD'})`,
-    `Pod: ${podName}`,
-    `Verdict: ${result.verdict.toUpperCase()} — ${result.headline}`,
-    '',
-    'Captured Taps:',
-    ...samples.map(
-      (s) =>
-        `  ${s.stage.toUpperCase()} #${s.index}: ${s.packet.rawHex} (mode=0x${s.packet.modeByte
-          .toString(16)
-          .padStart(2, '0')}, ms=${s.packet.reactionMs}, b5..7=[${s.packet.trailingBytes.join(', ')}])`
-    ),
-    '',
-    'Channel Summary:',
-    ...result.channels.map(
-      (c) =>
-        `  ${c.label}: soft=[${c.softValues.join(',')}] (avg ${c.softAvg}) | hard=[${c.hardValues.join(',')}] (avg ${c.hardAvg}) -> ${c.direction}`
-    ),
-  ];
-  return lines.join('\n');
+const READ: [string, number, (b: number[]) => number][] = [
+  ['byte 5', 1, (b) => b[0]], ['byte 6', 2, (b) => b[1]], ['byte 7', 3, (b) => b[2]],
+  ['bytes 5 and 6', 2, (b) => b[0] | (b[1] << 8)], ['bytes 6 and 7', 3, (b) => b[1] | (b[2] << 8)],
+];
+export function judge(hits: ProbeHit[]): ProbeResult {
+  const channels = READ.filter(([, need]) => hits.length > 0 && hits.every((h) => h.packet.trailingBytes.length >= need)).map(([name, , get]): Channel => {
+    const of = (f: Force) => hits.filter((h) => h.force === f).map((h) => get(h.packet.trailingBytes)), soft = of('soft'), hard = of('hard');
+    let above = 0; for (const s of soft) for (const h of hard) above += h > s ? 1 : h === s ? 0.5 : 0;
+    const pairs = soft.length * hard.length, wrong = Math.min(above, pairs - above);
+    return { name, soft, hard, tells: soft.length >= 6 && hard.length >= 6 && wrong <= 1, changes: new Set([...soft, ...hard]).size > 1 };
+  });
+  const best = channels.find((c) => c.tells) ?? null;
+  return { force: best ? 'yes' : channels.some((c) => c.changes) ? 'unclear' : 'no', channels, best };
 }

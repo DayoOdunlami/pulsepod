@@ -243,6 +243,20 @@ export class CapacitorBleTransport implements PodTransport {
     return { ...state };
   }
 
+  async describe(podId: string): Promise<string[]> {
+    const out: string[] = [], known = Object.values(BLE_UUIDS) as string[];
+    for (const s of await BleClient.getServices(podId)) {
+      out.push(`${s.uuid}${known.includes(s.uuid) ? '' : ' (not documented)'}`);
+      for (const c of s.characteristics) {
+        const can = Object.entries(c.properties).filter(([, on]) => on).map(([k]) => k).join(' ');
+        let holds = '';
+        if (c.properties.read) try { const v = await BleClient.read(podId, s.uuid, c.uuid); holds = ` = ${toHex(new Uint8Array(v.buffer, v.byteOffset, v.byteLength))}`; } catch { holds = ' = would not say'; }
+        out.push(`  ${c.uuid} [${can}]${holds}`);
+      }
+    }
+    return out;
+  }
+
   async disconnectPod(podId: string): Promise<void> {
     const record = this.pods.get(podId);
     if (!record) return;

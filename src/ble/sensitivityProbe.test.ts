@@ -1,55 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { expect, test } from 'vitest';
 import { parseTapPacket } from './protocol';
-import { analyzeSensitivityProbe, type ProbeSample } from './sensitivityProbe';
+import { ASK, judge, type Force } from './sensitivityProbe';
 
-function sample(stage: 'soft' | 'hard', index: number, b5: number, b6: number, b7: number): ProbeSample {
-  const raw = new Uint8Array([0x21, 0x20, 0x01, 0x00, 0x00, b5, b6, b7]);
-  return {
-    stage,
-    index,
-    packet: parseTapPacket(raw),
-    at: index * 500,
-  };
-}
-
-describe('Auto Tap Sensitivity Probe analyzer', () => {
-  it('detects force signal when a trailing byte cleanly separates soft vs hard strikes', () => {
-    const samples: ProbeSample[] = [
-      sample('soft', 1, 18, 0, 0),
-      sample('soft', 2, 22, 0, 0),
-      sample('soft', 3, 25, 0, 0),
-      sample('hard', 1, 110, 0, 0),
-      sample('hard', 2, 134, 0, 0),
-      sample('hard', 3, 128, 0, 0),
-    ];
-    const result = analyzeSensitivityProbe(samples);
-    expect(result.verdict).toBe('force_detected');
-    expect(result.bestChannel?.label).toBe('Byte 5');
-  });
-
-  it('reports fixed firmware sensitivity when trailing bytes stay constant', () => {
-    const samples: ProbeSample[] = [
-      sample('soft', 1, 0, 0, 0),
-      sample('soft', 2, 0, 0, 0),
-      sample('soft', 3, 0, 0, 0),
-      sample('hard', 1, 0, 0, 0),
-      sample('hard', 2, 0, 0, 0),
-      sample('hard', 3, 0, 0, 0),
-    ];
-    const result = analyzeSensitivityProbe(samples);
-    expect(result.verdict).toBe('constant_or_absent');
-  });
-
-  it('reports varies_unclear when soft and hard values overlap', () => {
-    const samples: ProbeSample[] = [
-      sample('soft', 1, 40, 0, 0),
-      sample('soft', 2, 80, 0, 0),
-      sample('soft', 3, 60, 0, 0),
-      sample('hard', 1, 55, 0, 0),
-      sample('hard', 2, 70, 0, 0),
-      sample('hard', 3, 45, 0, 0),
-    ];
-    const result = analyzeSensitivityProbe(samples);
-    expect(result.verdict).toBe('varies_unclear');
-  });
-});
+const run = (b: (f: Force, i: number) => [number, number, number]) => judge(ASK.map((force, i) => ({ force, packet: parseTapPacket(new Uint8Array([0x21, 9, 1, 0, 0, ...b(force, i)])) })));
+test('finds force when a byte follows how hard the hit was', () => { const r = run((f, i) => [0, f === 'hard' ? 120 + i : 20 + i, 0]); expect(r.force).toBe('yes'); expect(r.best!.name).toBe('byte 6'); });
+test('still finds it with one odd hit', () => expect(run((f, i) => [i === 0 ? 101 : f === 'hard' ? 100 + i : 20 + i, 0, 0]).force).toBe('yes'));
+test('a counter is not force', () => expect(run((_, i) => [i, 0, 0]).force).toBe('unclear'));
+test('bytes that never change mean no', () => expect(run(() => [3, 0, 7]).force).toBe('no'));
+test('chance hardly ever fools it', () => { let s = 5; const r = () => (s = (s * 16807) % 2147483647) % 256; let n = 0; for (let k = 0; k < 2000; k++) if (run(() => [r(), r(), r()]).force === 'yes') n++; expect(n / 2000).toBeLessThan(0.03); });

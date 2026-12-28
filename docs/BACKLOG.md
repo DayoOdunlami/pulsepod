@@ -17,8 +17,10 @@ Games survive a dropped pod. In app updates. Safe history and a copy you can kee
 | Hands free next round | Double hit pod 1 to go again, phone in a bag | Count accidental double hits in a week of runs |
 | Recorded voices | The family record the calls themselves | Record just "Go" and "Boom" |
 | Handicaps | Small children can beat Dad | Compare each person with their own usual speed |
+| Correct the room with a tape | Type one real distance and the whole room scales to it, the surest way to better accuracy | Tape two pods at 2 m and see how far off Lumo is |
+| Ignore light knocks, or score power | Only possible if the pods report force | Run Hit check on two real pods |
 | Distance finding by two phones | Place pods without the camera | Checked: pod Bluetooth signal is too rough. Leave it |
 
 ## Said no to, for now
 
-- Separate drill builder, circuit builder, dashboards during play, sensitivity check. Reasons are in `review/council/JOINT-RECOMMENDATION.md`.
+- Separate drill builder, circuit builder, dashboards during play. Reasons are in `review/council/JOINT-RECOMMENDATION.md`.

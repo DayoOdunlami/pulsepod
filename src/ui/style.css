@@ -17,7 +17,7 @@ h1, h2, h3, .go, .now strong, .halves b, .bar .go { font-family:'Big Shoulders D
 .line { border:2px solid currentColor; border-radius:6px; padding:0 18px; font-weight:700 } .text { font-weight:700; text-decoration:underline; text-underline-offset:4px; padding:0 8px }
 button:active { transform:scale(.97) }
 
-nav { display:flex; gap:20px; padding:calc(10px + var(--top)) 24px 0; font-weight:700; flex:none } nav button { padding:0; opacity:.75; border-bottom:4px solid transparent } nav [aria-current] { opacity:1; border-color:currentColor } .every { margin-left:auto }
+nav { display:flex; gap:18px; align-items:center; padding:calc(10px + var(--top)) 24px 0; font-weight:700; flex:none } nav button { padding:0; opacity:.75; border-bottom:4px solid transparent } nav [aria-current] { opacity:1; border-color:currentColor } .every { margin-left:auto }
 .deck { flex:1; display:flex; overflow:auto hidden; scroll-snap-type:x mandatory; scrollbar-width:none; outline-offset:-4px } .deck::-webkit-scrollbar { display:none }
 article { overflow:hidden; flex:0 0 calc(100% - 26px); scroll-snap-align:start; display:flex; flex-direction:column; padding:14px 24px 16px; background:var(--ground); color:var(--ink) } .end { flex:0 0 26px }
 article h1 { font-size:clamp(64px,21vw,104px); line-height:.9; padding-bottom:8px } article p { font-size:19px; max-width:17em }
@@ -60,9 +60,14 @@ details { margin-top:20px } summary { min-height:48px; font-weight:700; cursor:p
 @media (prefers-reduced-motion:reduce) { *, *::before { animation:none!important; transition:none!important } }
 
 .file { display:grid; place-items:center; text-align:center; cursor:pointer } .file input { position:absolute; width:1px; height:1px; opacity:0 } .file:focus-within { outline:3px solid currentColor; outline-offset:3px }
-.bar [data-new] { position:relative } .bar [data-new]::after { content:''; position:absolute; top:6px; right:10px; width:13px; height:13px; border-radius:50%; background:#5dffb0; box-shadow:0 0 0 3px #121633 }
+nav .quick { width:44px; margin-left:-6px; border:0; opacity:1; display:grid; place-items:center; position:relative } .quick svg { width:26px; height:26px; flex:none; margin:0; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round } nav .quick + .quick { margin-left:-14px } .quick[aria-pressed=true] { background:none; color:inherit }
+.play header { align-items:center } .play .quick { width:48px; margin:-10px -10px -10px auto; display:grid; place-items:center } .play .lives { margin-left:auto } .play .lives + .quick { margin-left:12px }
+.quick[data-new]::after { content:''; position:absolute; top:4px; right:2px; width:13px; height:13px; border-radius:50%; background:#5dffb0; box-shadow:0 0 0 3px #121633 }
 .show { background:var(--ground); color:var(--ink); border-radius:8px; padding:16px 18px; margin:12px 0; font-weight:700 } .show>b { font:900 72px/.95 'Big Shoulders Display'; display:block } .show .picture { max-height:220px }
 .trend { width:100%; margin:8px 0; fill:var(--night); overflow:visible } .trend g { cursor:pointer } .plain { list-style:none; padding:0 } .plain li { padding:9px 0; border-bottom:2px solid #d9dcec }
 .facts { font-weight:700; margin-top:8px } .foot .line { flex:1; padding:0 8px }
 .how { flex:1; min-height:0; display:flex; flex-direction:column; text-align:center } .how svg { margin:4px 0 0 } .how p { font-weight:700; font-size:21px; line-height:1.2; min-height:2.6em; max-width:none; text-wrap:balance } .shout { font:900 64px 'Big Shoulders Display' }
 .code { display:grid; grid-template-columns:1fr 1fr; gap:4px 0; font:900 40px/1.1 'Big Shoulders Display'; letter-spacing:.04em; background:var(--night); color:#fff; border-radius:8px; padding:16px; text-align:center; user-select:text } details form { margin-top:10px!important }
+
+.fold { margin:0; border-bottom:2px solid #d9dcec } .rows + .fold, .fold:first-of-type { border-top:0 } .fold summary { display:flex; align-items:center; gap:12px; min-height:62px; list-style:none } .fold summary::-webkit-details-marker { display:none } .fold summary b { font:900 26px 'Big Shoulders Display' } .fold summary span { margin-left:auto; font-weight:400 } .fold summary::after { content:''; width:9px; height:9px; border:solid; border-width:0 3px 3px 0; transform:rotate(45deg) translate(-3px,-3px); flex:none; margin:0 4px } .fold[open] summary::after { transform:rotate(225deg) translate(-2px,-2px) } .fold[open] { padding-bottom:18px }
+.show.hit { --ground:var(--night); --ink:#fff } .hit .line { padding:0 8px }

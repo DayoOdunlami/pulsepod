@@ -6,14 +6,15 @@ import type { PodState } from '../ble/types';
 import type { AthleteProfile, DrillConfig, SessionRecord } from '../domain/drills';
 import { addAthlete, deleteAthlete, deleteLayout, loadLayouts, renameAthlete, restoreBackup, saveCustomDrill, sessionToCsv } from '../storage/store';
 import { saveCopy } from './backup';
-import { layoutSpanMetres, type Layout } from '../measure';
+import { layoutSpanMetres, RoomMap, type Layout } from '../measure';
 import { roomNow, standIn } from './room';
 import { FamilyCode } from './FamilyCode';
 import { coverFor, coverOf, facts, mark } from './covers';
 import { RunSheet } from './RunSheet';
 import { Floor } from './Floor';
 import { RunPicture } from './RunPicture';
-import { keep, say, settings, type Look } from './settings';
+import { HitCheck } from './HitCheck';
+import { keep, mute, say, settings, type Look } from './settings';
 import { check, install, NATIVE_VERSION, VERSION, type Update } from './updates';
 
 export function Sheet({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
@@ -24,19 +25,21 @@ export function Sheet({ title, close, children }: { title: string; close: () => 
 const Pick = <T,>({ label, now, options, set }: { label: string; now: T; options: [T, string][]; set: (v: T) => void }) => (
   <fieldset><legend>{label}</legend><div className="picks">{options.map(([v, t]) => <button key={t} aria-pressed={v === now} onClick={() => set(v)}>{t}</button>)}</div></fieldset>);
 
+const Fold = ({ name, now, open, children }: { name: string; now: string; open?: boolean; children: ReactNode }) => <details className="fold" open={open}><summary><b>{name}</b><span>{now}</span></summary>{children}</details>;
+
 function Rooms({ pods, measure, redraw, pretend }: { pods: PodState[]; measure: (r: 'new' | Layout) => void; redraw: () => void; pretend: boolean }) {
   const rooms = loadLayouts(), here = roomNow(), fits = (l: Layout) => pods.every((p) => l.pods.some((q) => q.id === p.id));
   return (
-    <><h3>The room</h3>
+    <>
       {pretend ? <p>Switch to real pods to measure your room.</p> : <><p>{here ? `Playing in ${here.name}. Runs show how far and how fast you go, until you close the app or move the pods.` : 'Walk round with the camera once, and runs will show how far and how fast you go.'}</p>
         <div className="pair"><button className="line" onClick={() => measure('new')}>Measure the room</button>{here && <button className="line" onClick={() => { standIn(null); redraw(); }}>Pods have moved</button>}</div></>}
+      {here && <RoomMap key={here.id} layout={here} />}
       {rooms.length > 0 && <ul className="rows">{rooms.map((l) => <li key={l.id}><span>{l.name}<small>{l.pods.length} pods, {layoutSpanMetres(l).toFixed(1)} m across</small></span>{!pretend && <button className="text" onClick={() => measure(l)}>Set up</button>}{fits(l) && here?.id !== l.id && <button className="text" onClick={() => { standIn(l); redraw(); }}>Use</button>}<button className="text" onClick={() => { deleteLayout(l.id); if (here?.id === l.id) standIn(null); redraw(); }}>Remove</button></li>)}</ul>}</>);
 }
 
 export interface Linking { busy: string; note: string; good: string; run: () => void }
-export function PodsSheet({ pods, link, found, measure, redraw, close }: { measure: (r: 'new' | Layout) => void; pods: PodState[]; link: Linking; found: Update | null; redraw: () => void; close: () => void }) {
+export function PodsSheet({ pods, link, measure, redraw, close }: { measure: (r: 'new' | Layout) => void; pods: PodState[]; link: Linking; redraw: () => void; close: () => void }) {
   const [seq, setSeq] = useState<string[] | null>(null), [tested, setTested] = useState<Record<string, boolean>>({}), [bright, setBright] = useState(podManager.getBrightness());
-  const [up, setUp] = useState<Update | null>(found), [pct, setPct] = useState<number | null>(null), [err, setErr] = useState('');
   const virtual = podManager.getTransportKind() === 'virtual', native = Capacitor.isNativePlatform();
   const seqRef = useRef(seq); seqRef.current = seq;
   useEffect(() => podManager.onTap((e) => {
@@ -63,21 +66,30 @@ export function PodsSheet({ pods, link, found, measure, redraw, close }: { measu
         <div className="pair"><button className="line" onClick={seq ? () => { setSeq(null); void podManager.turnOffAll(); } : number}>{seq ? 'Cancel' : 'Number them'}</button><button className="line" onClick={() => pods.forEach((p) => flash(p.id))}>Light them all</button></div>
         {low.length > 0 && <p className="bad">Charge soon: {low.map((p) => p.name).join(', ')}.</p>}
         <ul className="rows">{pods.map((p) => <li key={p.id}><b>{p.slot}</b><span>{p.battery != null && !virtual ? `${p.battery}% charge` : 'Connected'}{tested[p.id] && <small>Hits work</small>}</span><button className="text" onClick={() => flash(p.id)}>Flash</button>{!virtual && <button className="text" onClick={() => void podManager.disconnectPod(p.id)}>Remove</button>}</li>)}</ul>
-        <Pick label="Brightness" now={bright} options={[[0.35, 'Night'], [0.7, 'Indoors'], [1, 'Sunshine']]} set={(v) => { podManager.setBrightness(v); setBright(v); pods.forEach((p) => flash(p.id)); }} />
       </>}
-      {pods.length > 1 && <Rooms pods={pods} measure={measure} redraw={redraw} pretend={native && virtual} />}
-      <h3>App</h3>
-      {up?.kind === 'ready' && <p className="good">There is a new version. It is at the bottom of this page.</p>}
-      <Pick label="Look" now={settings.look} options={[['posters', 'Posters'], ['night', 'Night'], ['day', 'Day']] as [Look, string][]} set={(look) => { keep({ look }); redraw(); }} />
-      <Pick label="Caller" now={settings.voice} options={[[true, 'Speaks'], [false, 'Quiet']]} set={(voice) => { keep({ voice }); redraw(); if (voice) say('Hello'); }} />
-      <Pick label="Sounds" now={settings.sound} options={[[true, 'On'], [false, 'Off']]} set={(sound) => { keep({ sound }); redraw(); }} />
-      {native && <button className="line" onClick={() => { void podManager.setTransportKind(virtual ? 'capacitor' : 'virtual'); }}>{virtual ? 'Use real pods' : 'Practise on the screen'}</button>}
-      <h3>Updates</h3>
+      {pods.length > 1 && <Fold name="The room" now={roomNow()?.name ?? 'Not measured'} open={!!roomNow()}><Rooms pods={pods} measure={measure} redraw={redraw} pretend={native && virtual} /></Fold>}
+      {pods.length > 0 && <Fold name="Brightness" now={{ 0.35: 'Night', 0.7: 'Indoors', 1: 'Sunshine' }[bright] ?? ''}><Pick label="How bright?" now={bright} options={[[0.35, 'Night'], [0.7, 'Indoors'], [1, 'Sunshine']]} set={(v) => { podManager.setBrightness(v); setBright(v); pods.forEach((p) => flash(p.id)); }} /></Fold>}
+      {pods.length > 0 && !(native && virtual) && <Fold name="Hit check" now="Soft or hard"><HitCheck pods={pods} />{!virtual && <button className="text" onClick={() => void navigator.clipboard?.writeText([`Lumo ${VERSION}, shell ${NATIVE_VERSION}`, ...podManager.getLogs().map((l) => `${new Date(l.at).toISOString().slice(11, 23)} ${l.level} ${l.podId?.slice(-5) ?? ''} ${l.message} ${l.hex ?? ''}`)].join('\n'))}>Copy pod log</button>}</Fold>}
+      {native && <button className="text" onClick={() => { void podManager.setTransportKind(virtual ? 'capacitor' : 'virtual'); }}>{virtual ? 'Use real pods' : 'Practise with pretend pods'}</button>}
+    </Sheet>);
+}
+
+/** Everything about the app itself. Nothing here needs a pod. */
+export function AppSheet({ found, redraw, close }: { found: Update | null; redraw: () => void; close: () => void }) {
+  const [up, setUp] = useState<Update | null>(found), [pct, setPct] = useState<number | null>(null), [err, setErr] = useState(''), native = Capacitor.isNativePlatform();
+  return (
+    <Sheet title="App" close={close}>
+      {up?.kind === 'ready' && <h3>New version</h3>}
       {!native ? <p>Version {VERSION}. The Android app updates from here with one press.</p> : up?.kind === 'ready'
         ? <><p>{up.notes}</p><button className="go" disabled={pct != null} onClick={async () => { setPct(0); setErr(''); try { await install(up, setPct); } catch (e) { setErr(`That did not install, so you are still on the old version. ${(e as Error).message ?? e}`); setPct(null); } }}>{pct == null ? 'Install update' : `Installing ${Math.round(pct)}%`}</button></>
         : <><p>Version {VERSION}. {up?.kind === 'none' && 'You have the latest.'}{up?.kind === 'off' && 'Updates are not switched on yet.'}{up?.kind === 'offline' && 'Could not check. Try again when you are online.'}{up?.kind === 'native' && 'This one needs a fresh install. Ask Dayo for the new file.'}</p><button className="line" onClick={async () => setUp(await check())}>Check for updates</button></>}
       {err && <p className="bad" role="alert">{err}</p>}
-      {!virtual && <button className="text" onClick={() => void navigator.clipboard?.writeText([`Lumo ${VERSION}, shell ${NATIVE_VERSION}`, ...podManager.getLogs().map((l) => `${new Date(l.at).toISOString().slice(11, 23)} ${l.level} ${l.podId?.slice(-5) ?? ''} ${l.message} ${l.hex ?? ''}`)].join('\n'))}>Copy pod log</button>}
+      <h3>Sound</h3>
+      <Pick label="All sound" now={!settings.mute} options={[[true, 'On'], [false, 'Off']]} set={(on) => { mute(!on); redraw(); }} />
+      {!settings.mute && <><Pick label="Caller" now={settings.voice} options={[[true, 'Speaks'], [false, 'Quiet']]} set={(voice) => { keep({ voice }); redraw(); if (voice) say('Hello'); }} />
+        <Pick label="Beeps" now={settings.sound} options={[[true, 'On'], [false, 'Off']]} set={(sound) => { keep({ sound }); redraw(); }} /></>}
+      <h3>Look</h3>
+      <Pick label="Colours" now={settings.look} options={[['posters', 'Posters'], ['night', 'Night'], ['day', 'Day']] as [Look, string][]} set={(look) => { keep({ look }); redraw(); }} />
     </Sheet>);
 }
 

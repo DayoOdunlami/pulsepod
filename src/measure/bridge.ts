@@ -111,6 +111,8 @@ export interface MeasureSessionHandle {
   setSimYaw?(yawRad: number): void;
   /** Simulator-only helper: notify simulator which pod id is currently lit (with BLE delay). */
   setSimPodLit?(podId: string | null): void;
+  /** Simulator-only helper: pods found already, kept steadily lit. */
+  setSimBeacons?(ids: string[]): void;
   /** Simulator-only helper: returns true world layout of simulated pods for test/UI rendering. */
   getSimWorldPods?(): Array<{ id: string; slot: number; pos: Vec3; onWall: boolean }>;
 }
@@ -196,6 +198,7 @@ function createSimulatedSession(pods: PodState[]): MeasureSessionHandle {
   const interruptCbs = new Set<(reason: string) => void>();
   let timer: ReturnType<typeof setInterval> | null = null;
   let targets: TrackedTargetInput[] = [];
+  let beacons: string[] = [];
   let yaw = 0; // camera looking down -Z at 0 rad
   let litPodId: string | null = null;
   let delayedLitPodId: string | null = null;
@@ -303,6 +306,12 @@ function createSimulatedSession(pods: PodState[]): MeasureSessionHandle {
           }
         }
 
+        for (const pod of simPods) {
+          const pp = project(pod.pos);
+          if (!beacons.includes(pod.id) || pod.id === delayedLitPodId || !pp.inFront || peaks.length >= 6) continue;
+          peaks.push({ u: pp.u, v: pp.v, luma: 225, chroma: 0.85, source: 'depth', distM: pp.distM, world: { x: pod.pos.x + jitter(0.018), y: pod.pos.y + jitter(0.012), z: pod.pos.z + jitter(0.02) } });
+        }
+
         const projected: ProjectedTarget[] = targets.map((t) => {
           const p = project(t);
           return { id: t.id, u: p.u, v: p.v, inFront: p.inFront, distM: p.distM };
@@ -388,6 +397,7 @@ function createSimulatedSession(pods: PodState[]): MeasureSessionHandle {
     },
     setSimYaw(nextYaw) {
       yaw = nextYaw;
+      camPos.x = Math.sin(nextYaw) * 1.1; // turning also takes a step, as it does in a real room
     },
     setSimPodLit(podId) {
       if (litPodId === podId) return;
@@ -399,6 +409,9 @@ function createSimulatedSession(pods: PodState[]): MeasureSessionHandle {
       lagTimeout = setTimeout(() => {
         delayedLitPodId = target;
       }, lagMs);
+    },
+    setSimBeacons(ids) {
+      beacons = ids;
     },
     getSimWorldPods() {
       return simPods;

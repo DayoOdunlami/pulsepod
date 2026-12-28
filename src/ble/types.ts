@@ -62,6 +62,8 @@ export interface PodTransport {
   identifyPod(podId: string): Promise<void>;
   /** Read live BLE RSSI signal strength (dBm) for a connected pod when supported */
   readRssi?(podId: string): Promise<number | null>;
+  /** Lists what the pod offers over Bluetooth, reading only what it allows. Never writes. */
+  describe?(podId: string): Promise<string[]>;
   /** Virtual simulator only: trigger a tap on a simulated pod */
   simulateTap?(podId: string): void;
   /** Virtual simulator only: configure how many virtual pods are attached */

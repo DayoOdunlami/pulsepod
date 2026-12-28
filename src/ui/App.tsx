@@ -17,10 +17,11 @@ import { saveLayout } from '../storage/store';
 import { howFar, standIn } from './room';
 import { keepInStep, watch } from '../sync/sync';
 import { check, type Update } from './updates';
-import { AllSheet, PeopleSheet, PodsSheet, RulesSheet } from './Sheets';
+import { AppButton, SoundButton } from './Quick';
+import { AllSheet, AppSheet, PeopleSheet, PodsSheet, RulesSheet } from './Sheets';
 
 const runner = new DrillRunner(podManager), native = Capacitor.isNativePlatform();
-type Open = '' | 'pods' | 'people' | 'rules' | 'all';
+type Open = '' | 'app' | 'pods' | 'people' | 'rules' | 'all';
 const variant = (d: DrillConfig) => ({ ...d, id: `${d.id}~${d.endCondition === 'time' ? d.durationSec : d.targetHits}x${d.rounds}x${d.simultaneousLights}x${d.lightTimeoutMs}${d.work ? `w${d.restSec}` : ''}${d.route?.length ? `r${d.route.join('.')}` : ''}` });
 
 const huntRun = (d: DrillConfig, f: { pod: PodState; ms: number }[], who: AthleteProfile, virtual: boolean): SessionRecord => {
@@ -124,7 +125,7 @@ export function App() {
   const need = drill.minPods - pods.length;
   return (
     <main className="app" style={vars}>
-      <nav aria-label="Kinds of game">{zones.map((z) => <button key={z} aria-current={zoneOf(drill) === z || undefined} onClick={() => jump(drills.findIndex((d) => zoneOf(d) === z))}>{z}</button>)}<button className="every" onClick={() => setOpen('all')}>See all {drills.length}</button></nav>
+      <nav aria-label="Kinds of game">{zones.map((z) => <button key={z} aria-current={zoneOf(drill) === z || undefined} onClick={() => jump(drills.findIndex((d) => zoneOf(d) === z))}>{z}</button>)}<button className="every" onClick={() => setOpen('all')} aria-label={`See all ${drills.length}`}>All {drills.length}</button><SoundButton key={String(settings.mute)} /><AppButton open={() => setOpen('app')} fresh={!!update} /></nav>
       <div className="deck" ref={(el) => { if (el && !deck.current) el.scrollLeft = (el.children[0] as HTMLElement).offsetWidth * at; deck.current = el; }} tabIndex={0} aria-label="Games. Swipe for more" onKeyDown={(e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); jump(Math.max(0, Math.min(drills.length - 1, at + (e.key === 'ArrowRight' ? 1 : -1)))); } }}
         onScroll={(e) => { const el = e.currentTarget, i = Math.round(el.scrollLeft / (el.children[0] as HTMLElement).offsetWidth); if (i !== at && drills[i]) { setAt(i); setHow(false); } }}>
         {drills.map((d, i) => { const c = coverOf(d), b = best(sessions, variant(d).id, here[0].id); return (
@@ -137,11 +138,12 @@ export function App() {
       </div>
       {err && <p className="toast" role="alert">{err}</p>}
       <div className="bar">
-        <button onClick={() => setOpen('pods')} aria-label={`Pods. ${pods.length} ready${update ? '. Update ready' : ''}`} data-new={!!update || undefined}><span className="tray">{pods.slice(0, 8).map((p) => <i key={p.id} data-low={(!virtual && p.battery != null && p.battery < 20) || undefined} />)}{!pods.length && <i className="none" />}</span>{link.busy ? 'Looking' : pods.length ? `${pods.length} pods` : 'Pods'}</button>
+        <button onClick={() => setOpen('pods')} aria-label={`Pods. ${pods.length} ready`}><span className="tray">{pods.slice(0, 8).map((p) => <i key={p.id} data-low={(!virtual && p.battery != null && p.battery < 20) || undefined} />)}{!pods.length && <i className="none" />}</span>{link.busy ? 'Looking' : pods.length ? `${pods.length} pods` : 'Pods'}</button>
         <button className="go" data-wide={!enough || undefined} onClick={() => { if (enough) void start(); else { setOpen('pods'); if (!virtual) void connect(); } }}>{enough ? 'Go' : pods.length ? `Add ${need}` : 'Connect'}</button>
         <button onClick={() => setOpen('people')} aria-label={`People. ${here.map((p) => p.name).join(', ')}`}><span className="faces">{here.slice(0, 3).map((p) => <i key={p.id}>{p.name[0]}</i>)}</span>{here.length > 1 ? `${here.length} here` : here[0].name}</button>
       </div>
-      {open === 'pods' && <PodsSheet measure={setRoom} pods={pods} found={update} link={{ ...link, run: () => void connect() }} redraw={() => { setPods(podManager.getPods()); again(); }} close={() => setOpen('')} />}
+      {open === 'pods' && <PodsSheet measure={setRoom} pods={pods} link={{ ...link, run: () => void connect() }} redraw={() => { setPods(podManager.getPods()); again(); }} close={() => setOpen('')} />}
+      {open === 'app' && <AppSheet found={update} redraw={again} close={() => setOpen('')} />}
       {open === 'people' && <PeopleSheet all={people} here={here} sessions={sessions} setAll={setPeople} setHere={setHere} restored={() => { setSessions(loadSessions()); setPeople(loadAthletes()); setMine(loadCustomDrills()); }} close={() => setOpen('')} />}
       {open === 'rules' && <><RulesSheet drill={drill} pods={pods} onHit={onHit} setOnHit={setOnHit} set={(d) => setEdits((e) => ({ ...e, [d.id]: d }))} saved={(d) => { setMine(loadCustomDrills()); setEdits((e) => { const n = { ...e }; delete n[d.id]; delete n[drill.id]; return n; }); setOpen(''); setTimeout(() => jump(0), 50); }} close={() => setOpen('')} />{drill.isCustom && <button className="text bin" onClick={() => { setMine(deleteCustomDrill(drill.id)); setOpen(''); }}>Delete {drill.name}</button>}</>}
       {open === 'all' && <AllSheet drills={drills} now={at} go={jump} close={() => setOpen('')} />}

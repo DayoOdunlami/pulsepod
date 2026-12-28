@@ -105,6 +105,10 @@ export class PodManager {
     return () => this.brightnessListeners.delete(listener);
   }
 
+  async describePod(podId: string): Promise<string[]> {
+    return (await this.activeTransport.describe?.(podId)) ?? [];
+  }
+
   getTransportKind(): TransportKind {
     return this.activeTransport.kind;
   }

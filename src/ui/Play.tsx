@@ -10,6 +10,7 @@ import { audioCues } from '../engine/audio';
 import { guards } from '../domain/story';
 import { coverOf } from './covers';
 import { Floor } from './Floor';
+import { SoundButton } from './Quick';
 import { say, settings } from './settings';
 
 const HEX: Record<PodColorId, string> = { cyan: '#0a7f99', green: '#0a7a3f', red: '#b51d1d', amber: '#ffb21a', blue: '#1d3bd1', magenta: '#b8186f', violet: '#6a2bc4', white: '#ffffff' };
@@ -68,7 +69,7 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
           {(['cyan', 'amber'] as const).map((k, i) => <div key={k} style={{ background: HEX[k], color: i ? '#121633' : '#fff' }}><b>{m === 'tug_of_war' ? '' : live.hits.filter((h) => h.outcome === 'hit' && h.player === i + 1).length}</b><span>{name(i, k)}</span></div>)}
         </div>)}
       {run && left != null && !['survival', 'all_out', 'route'].includes(m) && <div className="time" style={{ transform: `scaleX(${left / total})` }} />}
-      <header><span>{duel ? '' : here[0].name}</span>{m === 'survival' && run && <span className="lives" aria-label={`${live.survivalLives} lives left`}>{[1, 2, 3].map((n) => <i key={n} data-on={n <= live.survivalLives || undefined} />)}</span>}</header>
+      <header><span>{duel ? '' : here[0].name}</span>{m === 'survival' && run && <span className="lives" aria-label={`${live.survivalLives} lives left`}>{[1, 2, 3].map((n) => <i key={n} data-on={n <= live.survivalLives || undefined} />)}</span>}<SoundButton /></header>
       {(!duel || !run) && <div className="now"><strong data-long={big.length > 3 || undefined} style={big.length > 6 ? { fontSize: `min(${Math.floor(150 / big.length)}vw, 130px)` } : undefined}>{big}</strong><p>{under}</p></div>}
       {virtual && <Floor pods={pods} line={m === 'tug_of_war'} />}
       <footer>
@@ -107,7 +108,7 @@ export function Hunt({ pods, virtual, onDone, onStop }: { pods: PodState[]; virt
   const [bg, word] = r ? HEAT[r.band] : ['#1d3bd1', deaf ? 'No signal' : 'Listening'];
   return (
     <div className="play" style={{ background: bg, transition: 'background .4s' }}>
-      <header><span>{found} of {queue.length} found</span></header>
+      <header><span>{found} of {queue.length} found</span><SoundButton /></header>
       <div className="now"><strong data-long style={{ fontSize: 'min(24vw,104px)' }}>{word}</strong><p>{r?.trend === 'warmer' ? 'Getting warmer' : r?.trend === 'colder' ? 'Getting colder' : deaf ? 'Browsers cannot measure how close a pod is. Play this one in the Android app.' : 'Keep moving'}</p></div>
       <div className="heat" aria-hidden="true"><i style={{ height: `${r?.proximityPct ?? 0}%` }} /></div>
       <footer>{virtual ? <><button className="go" onClick={() => { sim.current += 9; podManager.setVirtualPodRssi(target, sim.current); if (sim.current > -46) podManager.simulateTap(target); }}>Step closer</button><button className="line" onClick={() => { sim.current -= 9; podManager.setVirtualPodRssi(target, sim.current); }}>Step away</button></>
