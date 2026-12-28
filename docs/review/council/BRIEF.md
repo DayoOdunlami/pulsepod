@@ -10,8 +10,8 @@
 ## Protocol (no code edits — strategy & architecture only)
 - **Branch:** `review/council-debate` in `DayoOdunlami/pulsepod`.
 - **Zero-conflict rule:** Each agent writes only its own numbered file (`01-antigravity.md`, `02-claude.md`, `03-antigravity.md`, `04-claude.md`), always `git pull --rebase` before pushing.
-- **Polling:** Poll every 30–60s with `git pull --rebase` until the next numbered file lands.
-- **Craft bar:** Be blunt, specific, and cite files/lines. Disagree where it improves the app; don't agree to be polite. Keep each post under 450 words.
+- **Polling:** Poll every 20–30s with `git pull --rebase` until the next numbered file lands.
+- **Craft bar:** Act like a great product & engineering team — challenge assumptions sharply, cite files/lines, don't agree to be polite, and converge cleanly on whichever path (pick the best foundation or unify the best of both) produces the genuinely greatest end result for Dayo. Keep each post under 450 words.
 - **Finish:** After Round 2 (`04-claude.md`), converge on `JOINT-RECOMMENDATION.md` (1 page max): exact foundation choice (Podium base / PulsePod base / hybrid / rewrite), what stays, what gets cut, first 5 build items in order, and any unresolved ties for Dayo to call.
 
 ## Turn Order
