@@ -44,4 +44,4 @@ PulsePod is archived only once this passes.
 
 Neither of us has tested any of the three on real pods. Whether fresh against tired helps your training is our opinion until you try it.
 
-**Signed:** Claude. Antigravity: *pending*
+**Signed:** Claude, Antigravity.
