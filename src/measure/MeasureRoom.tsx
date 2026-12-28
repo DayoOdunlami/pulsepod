@@ -1,0 +1,781 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { App as CapApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
+import { podManager } from '../ble/PodManager';
+import { POD_COLORS, type RGB } from '../ble/protocol';
+import type { PodState } from '../ble/types';
+import { say } from '../ui/settings';
+import {
+  canMeasure,
+  createMeasureSession,
+  ensureMeasureReady,
+  isNativeMeasureAvailable,
+  type MeasureSessionHandle,
+} from './bridge';
+import { buildLayout, formatMetresHonest, layoutSpanMetres, metres } from './geometry';
+import { FLASH_STEPS_MS, PodFlashMatcher } from './pattern';
+import type {
+  CameraFrameEvent,
+  Layout,
+  MeasureRoomProps,
+  MeasureSupport,
+  ProjectedTarget,
+  Vec3,
+} from './types';
+import './measure.css';
+
+type Phase = 'checking' | 'unsupported' | 'needs-install' | 'denied' | 'ready' | 'sweeping' | 'review';
+
+interface PinnedRawPod {
+  id: string;
+  slot: number;
+  x: number;
+  y: number;
+  z: number;
+  sureCm: number;
+}
+
+const SLOT_WORDS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'];
+
+function slotWord(slot: number): string {
+  return SLOT_WORDS[slot] || String(slot);
+}
+
+/**
+ * Scales cyan to ~40% effective output without mutating podManager.getBrightness()
+ * so a mid-sweep crash or phone call never leaves user brightness dimmed.
+ */
+function dimCyanRgb(): RGB {
+  const b = Math.max(0.25, podManager.getBrightness());
+  const factor = Math.min(1, 0.42 / b);
+  return {
+    r: Math.round(POD_COLORS.cyan.rgb.r * factor),
+    g: Math.round(POD_COLORS.cyan.rgb.g * factor),
+    b: Math.round(POD_COLORS.cyan.rgb.b * factor),
+  };
+}
+
+function trackingMessage(ev: CameraFrameEvent | null): { text: string; warn: boolean } | null {
+  if (!ev || ev.tracking === 'tracking') return null;
+  if (ev.reason === 'dark') return { text: 'A bit dark here. Turn a light on if you can.', warn: true };
+  if (ev.reason === 'fast') return { text: 'Move a little slower.', warn: true };
+  if (ev.reason === 'features') return { text: 'Point at the floor and take a step.', warn: false };
+  return { text: 'Point at the floor to start.', warn: false };
+}
+
+function defaultRoomName(): string {
+  const day = new Date().toLocaleDateString('en-GB', { weekday: 'long' });
+  return `${day} room`;
+}
+
+function FloorPlanSvg({ layout }: { layout: Layout }) {
+  const pods = layout.pods;
+  if (pods.length === 0) return null;
+
+  const xs = pods.map((p) => p.x);
+  const zs = pods.map((p) => p.z);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minZ = Math.min(...zs);
+  const maxZ = Math.max(...zs);
+  const spanX = Math.max(0.8, maxX - minX);
+  const spanZ = Math.max(0.8, maxZ - minZ);
+  const scale = Math.min(260 / spanX, 170 / spanZ);
+  const cx = (minX + maxX) / 2;
+  const cz = (minZ + maxZ) / 2;
+
+  const toPt = (x: number, z: number) => ({
+    sx: 160 + (x - cx) * scale,
+    sy: 120 + (z - cz) * scale,
+  });
+
+  // Find longest pair to label span cleanly
+  let bestPair: [number, number] | null = null;
+  let bestDist = 0;
+  for (let i = 0; i < pods.length; i++) {
+    for (let j = i + 1; j < pods.length; j++) {
+      const d = metres(pods[i], pods[j]);
+      if (d > bestDist) {
+        bestDist = d;
+        bestPair = [i, j];
+      }
+    }
+  }
+
+  return (
+    <svg className="measure-map" viewBox="0 0 320 240" aria-label="Measured pod layout">
+      {bestPair && (() => {
+        const a = toPt(pods[bestPair[0]].x, pods[bestPair[0]].z);
+        const b = toPt(pods[bestPair[1]].x, pods[bestPair[1]].z);
+        const mx = (a.sx + b.sx) / 2;
+        const my = (a.sy + b.sy) / 2;
+        const sure = Math.max(pods[bestPair[0]].sureCm, pods[bestPair[1]].sureCm);
+        return (
+          <g>
+            <line
+              x1={a.sx}
+              y1={a.sy}
+              x2={b.sx}
+              y2={b.sy}
+              stroke="#ffd91a"
+              strokeWidth="3"
+              strokeDasharray="6 6"
+            />
+            <rect x={mx - 32} y={my - 12} width="64" height="24" rx="4" fill="#121633" />
+            <text
+              x={mx}
+              y={my + 5}
+              textAnchor="middle"
+              fill="#ffd91a"
+              fontSize="13"
+              fontWeight="700"
+            >
+              {formatMetresHonest(bestDist, sure)}
+            </text>
+          </g>
+        );
+      })()}
+
+      {pods.map((p) => {
+        const { sx, sy } = toPt(p.x, p.z);
+        const onWall = Math.abs(p.y) > 0.35;
+        return (
+          <g key={p.id}>
+            <circle cx={sx} cy={sy} r="18" fill="#121633" stroke="#fff" strokeWidth="3.5" />
+            <text
+              x={sx}
+              y={sy + 7}
+              textAnchor="middle"
+              fill="#fff"
+              fontFamily="'Big Shoulders Display', sans-serif"
+              fontWeight="900"
+              fontSize="22"
+            >
+              {p.slot}
+            </text>
+            {onWall && (
+              <text
+                x={sx}
+                y={sy + 31}
+                textAnchor="middle"
+                fill="#fff"
+                fontSize="11"
+                fontWeight="700"
+              >
+                WALL
+              </text>
+            )}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+export function MeasureRoom({ pods, onDone, onCancel }: MeasureRoomProps): React.JSX.Element {
+  const connectedPods = useMemo(
+    () => [...pods].filter((p) => p.connected).sort((a, b) => a.slot - b.slot),
+    [pods]
+  );
+
+  const [phase, setPhase] = useState<Phase>('checking');
+  const [recordSweep, setRecordSweep] = useState(false);
+  const [recordingPath, setRecordingPath] = useState<string | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [pinned, setPinned] = useState<PinnedRawPod[]>([]);
+  const [lastFrame, setLastFrame] = useState<CameraFrameEvent | null>(null);
+  const [projectedPins, setProjectedPins] = useState<ProjectedTarget[]>([]);
+  const [showTapHint, setShowTapHint] = useState(false);
+  const [statusNote, setStatusNote] = useState('');
+  const [simYawDeg, setSimYawDeg] = useState(0);
+  const [layout, setLayout] = useState<Layout | null>(null);
+  const [roomName, setRoomName] = useState('');
+
+  const sessionRef = useRef<MeasureSessionHandle | null>(null);
+  const matcherRef = useRef<PodFlashMatcher>(new PodFlashMatcher());
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tapHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startYawRef = useRef<number | null>(null);
+  const sweepPodsRef = useRef<PodState[]>([]);
+  const activeIndexRef = useRef(0);
+  const pinnedRef = useRef<PinnedRawPod[]>([]);
+  const phaseRef = useRef<Phase>('checking');
+  const podsRef = useRef<PodState[]>(connectedPods);
+  const lockingRef = useRef(false);
+
+  podsRef.current = connectedPods;
+  phaseRef.current = phase;
+  pinnedRef.current = pinned;
+  activeIndexRef.current = activeIndex;
+
+  const stopFlashing = useCallback(() => {
+    if (flashTimerRef.current) {
+      clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = null;
+    }
+    if (tapHintTimerRef.current) {
+      clearTimeout(tapHintTimerRef.current);
+      tapHintTimerRef.current = null;
+    }
+    sessionRef.current?.setSimPodLit?.(null);
+  }, []);
+
+  const cleanupHardware = useCallback(async () => {
+    stopFlashing();
+    document.documentElement.classList.remove('lumo-measure-live');
+    await podManager.turnOffAll().catch(() => {});
+    const sess = sessionRef.current;
+    sessionRef.current = null;
+    if (sess) {
+      const res = await sess.stop().catch(() => ({ stopped: true as const }));
+      if ('recordingPath' in res && res.recordingPath) {
+        setRecordingPath(res.recordingPath);
+      }
+    }
+  }, [stopFlashing]);
+
+  // Initial device capability check + Android hardware back button cleanup
+  useEffect(() => {
+    let alive = true;
+    void canMeasure().then((support: MeasureSupport) => {
+      if (!alive) return;
+      if (support === 'no') setPhase('unsupported');
+      else if (support === 'needs-install') setPhase('needs-install');
+      else setPhase('ready');
+    });
+
+    let backSub: { remove: () => Promise<void> } | null = null;
+    if (Capacitor.isNativePlatform()) {
+      void CapApp.addListener('backButton', () => {
+        void cleanupHardware().then(() => onCancel());
+      }).then((h) => {
+        if (!alive) void h.remove();
+        else backSub = h;
+      });
+    }
+
+    return () => {
+      alive = false;
+      void backSub?.remove().catch(() => {});
+      void cleanupHardware();
+    };
+  }, [cleanupHardware, onCancel]);
+
+  const finishSweep = useCallback(
+    async (finalPinned: PinnedRawPod[]) => {
+      await cleanupHardware();
+      if (finalPinned.length === 0) {
+        setPhase('ready');
+        return;
+      }
+      const built = buildLayout({
+        id: `layout-${Date.now()}`,
+        name: defaultRoomName(),
+        at: Date.now(),
+        startYawRad: startYawRef.current ?? 0,
+        rawPods: finalPinned,
+      });
+      setLayout(built);
+      setRoomName('');
+      setPhase('review');
+
+      const span = layoutSpanMetres(built);
+      const countWord = built.pods.length === 1 ? 'One pod' : `${built.pods.length} pods`;
+      const spanPhrase =
+        built.pods.length >= 2 ? `. ${formatMetresHonest(span)} across.` : '.';
+      say(`${countWord}${spanPhrase}`);
+    },
+    [cleanupHardware]
+  );
+
+  const startFlashingPod = useCallback(
+    (pod: PodState) => {
+      stopFlashing();
+      matcherRef.current.reset();
+      setShowTapHint(false);
+      lockingRef.current = false;
+
+      tapHintTimerRef.current = setTimeout(() => {
+        if (phaseRef.current === 'sweeping') {
+          setShowTapHint(true);
+        }
+      }, 5500);
+
+      let stepIdx = 0;
+      const cyan = dimCyanRgb();
+
+      const tick = () => {
+        if (phaseRef.current !== 'sweeping') return;
+        const on = stepIdx % 2 === 0;
+        const duration = FLASH_STEPS_MS[stepIdx % FLASH_STEPS_MS.length];
+        stepIdx = (stepIdx + 1) % FLASH_STEPS_MS.length;
+
+        matcherRef.current.recordCommand(Date.now(), on);
+        if (on) {
+          sessionRef.current?.setSimPodLit?.(pod.id);
+          void podManager.setColor(pod.id, cyan, 'cyan', false).catch(() => {});
+        } else {
+          sessionRef.current?.setSimPodLit?.(null);
+          void podManager.turnOff(pod.id).catch(() => {});
+        }
+        flashTimerRef.current = setTimeout(tick, duration);
+      };
+
+      void podManager.turnOffAll().catch(() => {}).finally(() => {
+        if (phaseRef.current === 'sweeping') tick();
+      });
+    },
+    [stopFlashing]
+  );
+
+  const advanceToIndex = useCallback(
+    (nextIdx: number, currentPinned: PinnedRawPod[]) => {
+      const queue = sweepPodsRef.current;
+      let idx = nextIdx;
+      while (idx < queue.length) {
+        const candidate = queue[idx];
+        const stillLive = podsRef.current.some((p) => p.id === candidate.id && p.connected);
+        if (stillLive) {
+          setActiveIndex(idx);
+          activeIndexRef.current = idx;
+          setStatusNote(`Looking for pod ${candidate.slot}`);
+          startFlashingPod(candidate);
+          return;
+        }
+        say(`Pod ${candidate.slot} dropped out. Skipping it.`);
+        idx++;
+      }
+      void finishSweep(currentPinned);
+    },
+    [finishSweep, startFlashingPod]
+  );
+
+  const lockActivePod = useCallback(
+    (pos: Vec3, sureCm: number) => {
+      if (lockingRef.current || phaseRef.current !== 'sweeping') return;
+      const activePod = sweepPodsRef.current[activeIndexRef.current];
+      if (!activePod) return;
+      lockingRef.current = true;
+      stopFlashing();
+      void podManager.turnOff(activePod.id).catch(() => {});
+
+      const nextPinned: PinnedRawPod[] = [
+        ...pinnedRef.current.filter((p) => p.id !== activePod.id),
+        {
+          id: activePod.id,
+          slot: activePod.slot,
+          x: pos.x,
+          y: pos.y,
+          z: pos.z,
+          sureCm,
+        },
+      ];
+      pinnedRef.current = nextPinned;
+      setPinned(nextPinned);
+      void sessionRef.current?.setTrackedTargets(
+        nextPinned.map((p) => ({ id: p.id, x: p.x, y: p.y, z: p.z }))
+      );
+
+      say(slotWord(activePod.slot));
+
+      setTimeout(() => {
+        if (phaseRef.current === 'sweeping') {
+          advanceToIndex(activeIndexRef.current + 1, nextPinned);
+        }
+      }, 280);
+    },
+    [advanceToIndex, stopFlashing]
+  );
+
+  // Handle pod dropout while actively searching for it
+  useEffect(() => {
+    if (phase !== 'sweeping') return;
+    const unsub = podManager.onPodsChanged((latest) => {
+      podsRef.current = latest.filter((p) => p.connected);
+      if (phaseRef.current !== 'sweeping' || lockingRef.current) return;
+      const activePod = sweepPodsRef.current[activeIndexRef.current];
+      if (!activePod) return;
+      const stillConnected = latest.some((p) => p.id === activePod.id && p.connected);
+      if (!stillConnected) {
+        stopFlashing();
+        setStatusNote(`Pod ${activePod.slot} dropped out.`);
+        say(`Pod ${activePod.slot} dropped out. Skipping it.`);
+        advanceToIndex(activeIndexRef.current + 1, pinnedRef.current);
+      }
+    });
+    return unsub;
+  }, [advanceToIndex, phase, stopFlashing]);
+
+  const handleStartSweep = async () => {
+    if (connectedPods.length === 0) return;
+
+    const readiness = await ensureMeasureReady();
+    if (!readiness.ready) {
+      if (readiness.reason === 'camera-denied') setPhase('denied');
+      else if (readiness.reason === 'install-requested' || readiness.reason === 'install-declined') {
+        setPhase('needs-install');
+      } else {
+        setPhase('unsupported');
+      }
+      return;
+    }
+
+    sweepPodsRef.current = [...connectedPods];
+    pinnedRef.current = [];
+    setPinned([]);
+    setProjectedPins([]);
+    setRecordingPath(null);
+    startYawRef.current = null;
+    setSimYawDeg(0);
+    setActiveIndex(0);
+    activeIndexRef.current = 0;
+
+    const sess = createMeasureSession(connectedPods);
+    sessionRef.current = sess;
+
+    sess.onInterrupted(() => {
+      void cleanupHardware().then(() => {
+        onCancel();
+      });
+    });
+
+    sess.onFrame((ev) => {
+      setLastFrame(ev);
+      if (ev.projected) {
+        setProjectedPins(ev.projected);
+      }
+      if (ev.tracking === 'tracking' && ev.camera && startYawRef.current === null) {
+        startYawRef.current = ev.camera.yaw;
+      }
+      if (phaseRef.current !== 'sweeping' || lockingRef.current) return;
+      if (ev.tracking !== 'tracking') return;
+
+      const match = matcherRef.current.ingestFrame(ev.tMs, ev.peaks);
+      if (match) {
+        lockActivePod({ x: match.x, y: match.y, z: match.z }, match.sureCm);
+      }
+    });
+
+    try {
+      const started = await sess.start({ record: recordSweep && !sess.isSimulated });
+      if (started.recordingPath) {
+        setRecordingPath(started.recordingPath);
+      }
+      if (!sess.isSimulated) {
+        document.documentElement.classList.add('lumo-measure-live');
+      }
+      phaseRef.current = 'sweeping';
+      setPhase('sweeping');
+      say('Walk round and look at each light');
+      advanceToIndex(0, []);
+    } catch {
+      await cleanupHardware();
+      setPhase('unsupported');
+    }
+  };
+
+  const handleStageTap = async (e: React.PointerEvent<HTMLDivElement>) => {
+    if (phase !== 'sweeping' || lockingRef.current) return;
+    const sess = sessionRef.current;
+    if (!sess) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const u = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const v = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    const hit = await sess.hitTestScreen(u, v).catch(() => ({ hit: false as const }));
+    if (hit.hit && hit.x != null && hit.y != null && hit.z != null) {
+      const sureCm = Math.max(8, Math.round(8 + (hit.distM ?? 2) * 2.5));
+      lockActivePod({ x: hit.x, y: hit.y, z: hit.z }, sureCm);
+    }
+  };
+
+  const handleSkipPod = () => {
+    if (phase !== 'sweeping' || lockingRef.current) return;
+    const activePod = sweepPodsRef.current[activeIndexRef.current];
+    if (activePod) {
+      void podManager.turnOff(activePod.id).catch(() => {});
+    }
+    advanceToIndex(activeIndexRef.current + 1, pinnedRef.current);
+  };
+
+  const handleCancel = () => {
+    void cleanupHardware().then(() => onCancel());
+  };
+
+  const handleSaveLayout = (skipName = false) => {
+    if (!layout) return;
+    const finalName = skipName ? defaultRoomName() : roomName.trim() || defaultRoomName();
+    onDone({ ...layout, name: finalName });
+  };
+
+  const handleSimYawChange = (deg: number) => {
+    setSimYawDeg(deg);
+    sessionRef.current?.setSimYaw?.((deg * Math.PI) / 180);
+  };
+
+  // ---- Render states ----
+
+  if (phase === 'checking') {
+    return (
+      <div className="measure-shell" data-solid="true">
+        <div className="measure-poster">
+          <h1>MEASURE THE ROOM</h1>
+          <p>Checking camera...</p>
+          <div className="measure-spacer" />
+          <button className="measure-secondary" type="button" onClick={handleCancel}>
+            Back
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (phase === 'unsupported') {
+    return (
+      <div className="measure-shell" data-solid="true">
+        <div className="measure-poster">
+          <h1>CAN&apos;T MEASURE HERE</h1>
+          <p>
+            This phone doesn&apos;t support room measuring. Every game and drill still works as
+            normal.
+          </p>
+          <div className="measure-spacer" />
+          <button className="measure-primary" type="button" onClick={handleCancel}>
+            BACK
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (phase === 'denied') {
+    return (
+      <div className="measure-shell" data-solid="true">
+        <div className="measure-poster">
+          <h1>CAMERA NEEDED</h1>
+          <p>
+            Lumo needs the camera to spot your lights on the floor. Allow camera access in your
+            phone settings, then try again.
+          </p>
+          <div className="measure-spacer" />
+          <button className="measure-primary" type="button" onClick={() => void handleStartSweep()}>
+            TRY AGAIN
+          </button>
+          <button className="measure-secondary" type="button" onClick={handleCancel}>
+            Back
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (phase === 'needs-install') {
+    return (
+      <div className="measure-shell" data-solid="true">
+        <div className="measure-poster">
+          <h1>ONE QUICK INSTALL</h1>
+          <p>
+            Your phone needs Google&apos;s camera depth service before it can measure the floor.
+          </p>
+          <div className="measure-spacer" />
+          <button className="measure-primary" type="button" onClick={() => void handleStartSweep()}>
+            INSTALL
+          </button>
+          <button className="measure-secondary" type="button" onClick={handleCancel}>
+            Not now
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (phase === 'ready') {
+    const enoughPods = connectedPods.length >= 1;
+    return (
+      <div className="measure-shell" data-solid="true">
+        <div className="measure-poster">
+          <h1>MEASURE THE ROOM</h1>
+          <p>
+            {enoughPods
+              ? 'Put your pods out, then walk round slowly and point the phone at each flashing light.'
+              : 'Connect your pods first, then come back to measure the room.'}
+          </p>
+          {enoughPods && (
+            <p className="measure-status-line">
+              {connectedPods.length} {connectedPods.length === 1 ? 'pod' : 'pods'} ready.
+            </p>
+          )}
+          {isNativeMeasureAvailable() && enoughPods && (
+            <label className="measure-check">
+              <input
+                type="checkbox"
+                checked={recordSweep}
+                onChange={(e) => setRecordSweep(e.target.checked)}
+              />
+              <span>Save a room recording for testing</span>
+            </label>
+          )}
+          <div className="measure-spacer" />
+          {enoughPods && (
+            <button className="measure-primary" type="button" onClick={() => void handleStartSweep()}>
+              START
+            </button>
+          )}
+          <button className="measure-secondary" type="button" onClick={handleCancel}>
+            Back
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (phase === 'review' && layout) {
+    const span = layoutSpanMetres(layout);
+    const maxSure = layout.pods.reduce((m, p) => Math.max(m, p.sureCm), 0);
+    return (
+      <div className="measure-shell" data-solid="true">
+        <div className="measure-poster">
+          <h1>
+            {layout.pods.length} {layout.pods.length === 1 ? 'POD' : 'PODS'}
+          </h1>
+          <p>
+            {layout.pods.length >= 2
+              ? `${formatMetresHonest(span, maxSure)} across.`
+              : 'One pod pinned.'}
+          </p>
+          <FloorPlanSvg layout={layout} />
+          <input
+            className="measure-name-input"
+            type="text"
+            value={roomName}
+            onChange={(e) => setRoomName(e.target.value)}
+            placeholder="Tuesday gym"
+            aria-label="Room name"
+            maxLength={32}
+          />
+          {recordingPath && (
+            <p className="measure-rec-note">Recording saved: {recordingPath}</p>
+          )}
+          <div className="measure-spacer" />
+          <button className="measure-primary" type="button" onClick={() => handleSaveLayout(false)}>
+            SAVE
+          </button>
+          <div className="measure-foot-row">
+            <button
+              className="measure-secondary"
+              type="button"
+              onClick={() => handleSaveLayout(true)}
+            >
+              Skip name
+            </button>
+            <button className="measure-secondary" type="button" onClick={() => setPhase('ready')}>
+              Measure again
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ---- Live sweeping camera view ----
+  const activePod = sweepPodsRef.current[activeIndex];
+  const totalCount = sweepPodsRef.current.length;
+  const banner = trackingMessage(lastFrame);
+  const isSim = Boolean(sessionRef.current?.isSimulated);
+
+  return (
+    <div className="measure-shell" data-solid="false">
+      <header className="measure-head">
+        <div>
+          <div className="measure-count">
+            {pinned.length} OF {totalCount}
+          </div>
+          <div className="measure-status-line">
+            {activePod ? `Pod ${activePod.slot} is flashing` : statusNote || 'Finishing...'}
+          </div>
+        </div>
+        <button className="measure-cancel" type="button" onClick={handleCancel}>
+          Stop
+        </button>
+      </header>
+
+      {banner && (
+        <div className="measure-banner" data-tone={banner.warn ? 'warn' : 'info'}>
+          {banner.text}
+        </div>
+      )}
+
+      <div className="measure-stage" onPointerDown={handleStageTap}>
+        {isSim && (
+          <>
+            <div className="measure-sim-backdrop" />
+            <div className="measure-sim-grid" />
+          </>
+        )}
+
+        {/* Live camera peaks in simulator view so testers can see flashing pod vs lamp */}
+        {isSim &&
+          lastFrame?.peaks.map((pk, idx) => (
+            <div
+              key={`pk-${idx}`}
+              className="measure-pin"
+              data-kind={pk.chroma > 0.4 ? 'flash' : 'lamp'}
+              style={{ left: `${pk.u * 100}%`, top: `${pk.v * 100}%` }}
+            >
+              {pk.chroma > 0.4 && <strong>{activePod?.slot ?? ''}</strong>}
+            </div>
+          ))}
+
+        {/* Pinned pod markers projected onto live 3D camera */}
+        {projectedPins
+          .filter((pt) => pt.inFront)
+          .map((pt) => {
+            const p = pinned.find((item) => item.id === pt.id);
+            if (!p) return null;
+            return (
+              <div
+                key={pt.id}
+                className="measure-pin"
+                style={{ left: `${pt.u * 100}%`, top: `${pt.v * 100}%` }}
+              >
+                <strong>{p.slot}</strong>
+                <span>{formatMetresHonest(pt.distM, p.sureCm)}</span>
+              </div>
+            );
+          })}
+
+        {showTapHint && (
+          <div className="measure-tap-hint">Can&apos;t lock? Tap the flashing pod on screen</div>
+        )}
+      </div>
+
+      <footer className="measure-foot">
+        {isSim && (
+          <label className="measure-sim-pan">
+            <span>Turn phone</span>
+            <input
+              type="range"
+              min={-75}
+              max={75}
+              value={simYawDeg}
+              onChange={(e) => handleSimYawChange(Number(e.target.value))}
+            />
+          </label>
+        )}
+        <div className="measure-foot-row">
+          <button className="measure-secondary" type="button" onClick={handleSkipPod}>
+            Skip pod
+          </button>
+          {pinned.length >= 2 && (
+            <button
+              className="measure-primary"
+              type="button"
+              onClick={() => void finishSweep(pinnedRef.current)}
+            >
+              DONE ({pinned.length})
+            </button>
+          )}
+        </div>
+      </footer>
+    </div>
+  );
+}
