@@ -50,10 +50,21 @@ export interface TransportCapabilities {
   reason?: string;
 }
 
+export interface GatherOptions {
+  /** Pods we already know. Finding all of them ends the search. Empty means keep going until told to stop. */
+  expect: string[];
+  /** Give up after this long with nobody new. */
+  quietMs: number;
+  progress: (connected: number) => void;
+  stopped: () => boolean;
+}
+
 export interface PodTransport {
   readonly kind: TransportKind;
   getCapabilities(): TransportCapabilities;
   connectPod(options?: ConnectOptions): Promise<PodState>;
+  /** Connects every pod that is awake, listening until all are in or it goes quiet. */
+  gather?(options: GatherOptions): Promise<void>;
   disconnectPod(podId: string): Promise<void>;
   disconnectAll(): Promise<void>;
   setColor(podId: string, rgb: RGB, colorId: PodColorId | null, autoOffOnTap?: boolean): Promise<void>;

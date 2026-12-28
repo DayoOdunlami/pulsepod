@@ -6,6 +6,7 @@ import type {
   ConnectOptions,
   DiagnosticLogEntry,
   PodState,
+  GatherOptions,
   PodTapEvent,
   PodTransport,
   TransportCapabilities,
@@ -199,6 +200,24 @@ export class PodManager {
 
   async connectPod(options?: ConnectOptions): Promise<PodState> {
     return this.activeTransport.connectPod(options);
+  }
+
+  /** False when this kind of pod has to be added one at a time. */
+  async gather(options: GatherOptions): Promise<boolean> {
+    if (!this.activeTransport.gather) return false;
+    await this.activeTransport.gather(options);
+    return true;
+  }
+
+  /** Pods from before that are not here now. */
+  missing(): string[] {
+    const here = new Set(this.activeTransport.getPods().map((p) => p.id));
+    return this.order.filter((id) => !here.has(id));
+  }
+
+  async forgetPod(podId: string): Promise<void> {
+    this.reorderPods(this.order.filter((id) => id !== podId));
+    await this.disconnectPod(podId);
   }
 
   async disconnectPod(podId: string): Promise<void> {

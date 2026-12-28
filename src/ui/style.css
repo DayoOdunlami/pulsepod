@@ -71,3 +71,4 @@ nav .quick { width:44px; margin-left:-6px; border:0; opacity:1; display:grid; pl
 
 .fold { margin:0; border-bottom:2px solid #d9dcec } .rows + .fold, .fold:first-of-type { border-top:0 } .fold summary { display:flex; align-items:center; gap:12px; min-height:62px; list-style:none } .fold summary::-webkit-details-marker { display:none } .fold summary b { font:900 26px 'Big Shoulders Display' } .fold summary span { margin-left:auto; font-weight:400 } .fold summary::after { content:''; width:9px; height:9px; border:solid; border-width:0 3px 3px 0; transform:rotate(45deg) translate(-3px,-3px); flex:none; margin:0 4px } .fold[open] summary::after { transform:rotate(225deg) translate(-2px,-2px) } .fold[open] { padding-bottom:18px }
 .show.hit { --ground:var(--night); --ink:#fff } .hit .line { padding:0 8px }
+.seek { font:900 30px/1.05 'Big Shoulders Display'; margin:4px 0 12px!important } .wide { width:100%; margin-bottom:10px }

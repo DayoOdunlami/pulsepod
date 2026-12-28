@@ -74,3 +74,9 @@
 - `RoomMap` shows every distance. No Android change, so it arrives as an in app update.
 - Hit check: the old one asked for three soft then three hard, so a counter always passed as force. It now mixes six and six, and lists the pod's Bluetooth services, reading only.
 - Open: tape check at 2 m, mirrors, and whether steady lights upset the flash finding on a real phone.
+
+**Claude, 28 Dec, 17:00. Finding pods, and the hit bytes.**
+
+- Finding pods: both PulsePod and Lumo started a new search for every pod. Android ignores the sixth in 30 seconds without an error, and Lumo also gave up after one miss once any pod was in. `gather()` listens once, connects everyone who answered, then listens again, inside the limit. `gather.test.ts` pretends to be Android: the old way got 5 of 6, or 2 of 6 if one connection failed. Now 6 of 6.
+- Hit bytes: from a real pod, only the first hit was full (`21-66-07-00-00-12-1C-0E`). The other eleven came back as mode 00, hit while off, with bytes 6 and 7 empty, because the check left the pod lit and it only times one hit per lighting. The check now lights it afresh each time.
+- `8e400001-f315...` is Nordic's experimental firmware update service. Never write to it. Firmware 3.4.24, board CYT_POD_A2_2.

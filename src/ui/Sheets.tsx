@@ -37,7 +37,7 @@ function Rooms({ pods, measure, redraw, pretend }: { pods: PodState[]; measure: 
       {rooms.length > 0 && <ul className="rows">{rooms.map((l) => <li key={l.id}><span>{l.name}<small>{l.pods.length} pods, {layoutSpanMetres(l).toFixed(1)} m across</small></span>{!pretend && <button className="text" onClick={() => measure(l)}>Set up</button>}{fits(l) && here?.id !== l.id && <button className="text" onClick={() => { standIn(l); redraw(); }}>Use</button>}<button className="text" onClick={() => { deleteLayout(l.id); if (here?.id === l.id) standIn(null); redraw(); }}>Remove</button></li>)}</ul>}</>);
 }
 
-export interface Linking { busy: string; note: string; good: string; run: () => void }
+export interface Linking { busy: string; note: string; good: string; run: () => void; stop: () => void }
 export function PodsSheet({ pods, link, measure, redraw, close }: { measure: (r: 'new' | Layout) => void; pods: PodState[]; link: Linking; redraw: () => void; close: () => void }) {
   const [seq, setSeq] = useState<string[] | null>(null), [tested, setTested] = useState<Record<string, boolean>>({}), [bright, setBright] = useState(podManager.getBrightness());
   const virtual = podManager.getTransportKind() === 'virtual', native = Capacitor.isNativePlatform();
@@ -49,14 +49,14 @@ export function PodsSheet({ pods, link, measure, redraw, close }: { measure: (r:
     if (s.includes(e.podId)) return;
     const next = [...s, e.podId]; seqRef.current = next; say(String(next.length)); void podManager.setColor(e.podId, POD_COLORS.green.rgb, 'green', false);
     if (next.length < podManager.getPods().length) return setSeq(next);
-    keep({ spots: {} }); podManager.reorderPods(next); standIn(null); setSeq(null); setTimeout(() => void podManager.turnOffAll(), 700); redraw();
+    keep({ spots: {} }); podManager.reorderPods([...next, ...podManager.missing()]); standIn(null); setSeq(null); setTimeout(() => void podManager.turnOffAll(), 700); redraw();
   }), []);
   const flash = (id: string) => { void podManager.setColor(id, POD_COLORS.white.rgb, 'white', false); setTimeout(() => void podManager.turnOff(id), 900); };
   const number = () => { setSeq([]); say('Hit them in order, left to right'); for (const p of pods) void podManager.setColor(p.id, POD_COLORS.white.rgb, 'white', false); };
   const low = pods.filter((p) => p.battery != null && p.battery < 20 && !virtual);
   return (
     <Sheet title="Pods" close={() => { void podManager.turnOffAll(); close(); }}>
-      {!virtual && <><button className="go" disabled={!!link.busy} onClick={link.run}>{link.busy || (pods.length ? 'Add more pods' : 'Connect pods')}</button>{link.note && <p className="bad" role="alert">{link.note}</p>}{link.good && <p className="good" role="status">{link.good}</p>}
+      {!virtual && <>{link.busy ? <><p className="seek" role="status">{link.busy}</p><button className="line wide" onClick={link.stop}>{pods.length ? 'That’s all of them' : 'Stop looking'}</button></> : <button className="go" onClick={link.run}>{podManager.missing().length ? 'Find my pods' : pods.length ? 'Add more pods' : 'Connect pods'}</button>}{link.note && <p className="bad" role="alert">{link.note}</p>}{link.good && <p className="good" role="status">{link.good}</p>}
         {!pods.length && !link.busy && <p>Take them off the charger, hit each one to wake it, and close the BlazePod app.</p>}</>}
       {virtual && <><p>You are playing with pretend pods. Tap them on the screen.</p><Pick label="How many?" now={pods.length} options={[[3, '3'], [4, '4'], [6, '6'], [8, '8']]} set={(n) => podManager.setVirtualPodCount(n)} /></>}
       {pods.length > 0 && <>
@@ -65,8 +65,9 @@ export function PodsSheet({ pods, link, measure, redraw, close }: { measure: (r:
         {seq ? <Floor pods={pods} /> : <Floor pods={pods} onDrag={(id, x, y) => { keep({ spots: { ...settings.spots, [id]: [x, y] } }); redraw(); }} />}
         <div className="pair"><button className="line" onClick={seq ? () => { setSeq(null); void podManager.turnOffAll(); } : number}>{seq ? 'Cancel' : 'Number them'}</button><button className="line" onClick={() => pods.forEach((p) => flash(p.id))}>Light them all</button></div>
         {low.length > 0 && <p className="bad">Charge soon: {low.map((p) => p.name).join(', ')}.</p>}
-        <ul className="rows">{pods.map((p) => <li key={p.id}><b>{p.slot}</b><span>{p.battery != null && !virtual ? `${p.battery}% charge` : 'Connected'}{tested[p.id] && <small>Hits work</small>}</span><button className="text" onClick={() => flash(p.id)}>Flash</button>{!virtual && <button className="text" onClick={() => void podManager.disconnectPod(p.id)}>Remove</button>}</li>)}</ul>
+        <ul className="rows">{pods.map((p) => <li key={p.id}><b>{p.slot}</b><span>{p.battery != null && !virtual ? `${p.battery}% charge` : 'Connected'}{tested[p.id] && <small>Hits work</small>}</span><button className="text" onClick={() => flash(p.id)}>Flash</button>{!virtual && <button className="text" onClick={() => void podManager.forgetPod(p.id)}>Forget</button>}</li>)}</ul>
       </>}
+      {!virtual && podManager.missing().length > 0 && <ul className="rows">{podManager.missing().map((id) => <li key={id}><b aria-hidden="true">?</b><span>Asleep. Hit it to wake it.</span><button className="text" onClick={() => { void podManager.forgetPod(id); redraw(); }}>Forget</button></li>)}</ul>}
       {pods.length > 1 && <Fold name="The room" now={roomNow()?.name ?? 'Not measured'} open={!!roomNow()}><Rooms pods={pods} measure={measure} redraw={redraw} pretend={native && virtual} /></Fold>}
       {pods.length > 0 && <Fold name="Brightness" now={{ 0.35: 'Night', 0.7: 'Indoors', 1: 'Sunshine' }[bright] ?? ''}><Pick label="How bright?" now={bright} options={[[0.35, 'Night'], [0.7, 'Indoors'], [1, 'Sunshine']]} set={(v) => { podManager.setBrightness(v); setBright(v); pods.forEach((p) => flash(p.id)); }} /></Fold>}
       {pods.length > 0 && !(native && virtual) && <Fold name="Hit check" now="Soft or hard"><HitCheck pods={pods} />{!virtual && <button className="text" onClick={() => void navigator.clipboard?.writeText([`Lumo ${VERSION}, shell ${NATIVE_VERSION}`, ...podManager.getLogs().map((l) => `${new Date(l.at).toISOString().slice(11, 23)} ${l.level} ${l.podId?.slice(-5) ?? ''} ${l.message} ${l.hex ?? ''}`)].join('\n'))}>Copy pod log</button>}</Fold>}

@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import { BleClient, type ScanResult } from '@capacitor-community/bluetooth-le';
+import { BleClient, ScanMode, type ScanResult } from '@capacitor-community/bluetooth-le';
 import {
   BLAZEPOD_COMPANY_ID,
   BLE_UUIDS,
@@ -16,6 +16,7 @@ import {
 import type {
   ConnectOptions,
   DiagnosticLogEntry,
+  GatherOptions,
   PodState,
   PodTapEvent,
   PodTransport,
@@ -27,6 +28,8 @@ interface ConnectedNativePod {
   deviceId: string;
   writeChain: Promise<void>;
 }
+
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 function makeId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -65,6 +68,8 @@ export class CapacitorBleTransport implements PodTransport {
   readonly kind = 'capacitor' as const;
 
   private initialized = false;
+  /** When recent searches started, to stay under Android's limit. */
+  private starts: number[] = [];
   private pods = new Map<string, ConnectedNativePod>();
   private tapListeners = new Set<(event: PodTapEvent) => void>();
   private podsListeners = new Set<(pods: PodState[]) => void>();
@@ -105,7 +110,54 @@ export class CapacitorBleTransport implements PodTransport {
         'No new BlazePod found nearby. Tap a pod to wake it up and make sure the official BlazePod app is closed.'
       );
     }
+    return this.open(discovered, options);
+  }
 
+  /**
+   * Finds every pod that is awake, and keeps listening for more. Android ignores an app that starts more than
+   * five searches in 30 seconds, and says nothing about it. So this listens once for a while, collects whoever
+   * answers, stops listening to connect them (phones connect badly while searching), then listens again.
+   */
+  async gather({ expect, quietMs, progress, stopped }: GatherOptions): Promise<void> {
+    await this.ensureInitialized();
+    const tries = new Map<string, number>();
+    let quiet = Date.now();
+    const all = () => expect.length > 0 && expect.every((id) => this.pods.has(id));
+    const over = () => stopped() || all() || Date.now() - quiet > quietMs;
+    while (!over()) {
+      const now = Date.now();
+      this.starts = this.starts.filter((t) => now - t < 31000);
+      if (this.starts.length >= 5) { await pause(300); continue; }
+      const seen = new Map<string, ScanResult>();
+      let lastNew = 0;
+      this.starts.push(now);
+      try {
+        await BleClient.requestLEScan({ allowDuplicates: true, scanMode: ScanMode.SCAN_MODE_LOW_LATENCY }, (r) => {
+          const id = r.device.deviceId, mfr = extractManufacturerBytes(r.manufacturerData);
+          if (this.pods.has(id) || seen.has(id) || (tries.get(id) ?? 0) >= 4) return;
+          const known = expect.includes(id) || (r.localName ?? r.device.name ?? '').toLowerCase().includes('blazepod') || Object.keys(r.manufacturerData ?? {}).some((k) => Number(k) === BLAZEPOD_COMPANY_ID);
+          if (known && mfr && mfr.length >= 5) { seen.set(id, r); lastNew = Date.now(); }
+        });
+      } catch (e) {
+        this.log('error', undefined, `Search failed: ${(e as Error).message ?? e}`);
+        throw e;
+      }
+      // Give the others a moment to answer too, so one search serves them all. Longer once a few searches are used up.
+      const settle = this.starts.length > 2 ? 5000 : 1500;
+      while (!over() && !(seen.size && (Date.now() - lastNew > settle || expect.every((id) => this.pods.has(id) || seen.has(id)) && expect.length > 0))) await pause(100);
+      await BleClient.stopLEScan().catch(() => {});
+      for (const [id, r] of seen) {
+        if (stopped()) break;
+        try { await this.open(r); quiet = Date.now(); progress(this.pods.size); } catch (e) {
+          tries.set(id, (tries.get(id) ?? 0) + 1);
+          this.log('warn', id, `Did not connect, will try again: ${(e as Error).message ?? e}`);
+          await BleClient.disconnect(id).catch(() => {});
+        }
+      }
+    }
+  }
+
+  private async open(discovered: ScanResult, options: ConnectOptions = {}): Promise<PodState> {
     const deviceId = discovered.device.deviceId;
     let mfrBytes = options.manualManufacturerHex
       ? parseHexBytes(options.manualManufacturerHex)
@@ -125,7 +177,7 @@ export class CapacitorBleTransport implements PodTransport {
       this.reindexSlots();
       this.log('warn', deviceId, 'Pod disconnected');
       this.emitPods();
-    });
+    }, { timeout: 7000 });
 
     // Write 7-byte unlock token to Nordic UART RX
     await BleClient.write(
@@ -245,8 +297,9 @@ export class CapacitorBleTransport implements PodTransport {
 
   async describe(podId: string): Promise<string[]> {
     const out: string[] = [], known = Object.values(BLE_UUIDS) as string[];
+    const plain = (u: string) => (known.includes(u) ? '' : /^0000180[01]-/.test(u) ? ' (standard)' : u.startsWith('8e400001-f315') ? ' (firmware updates, never touched)' : ' (not documented)');
     for (const s of await BleClient.getServices(podId)) {
-      out.push(`${s.uuid}${known.includes(s.uuid) ? '' : ' (not documented)'}`);
+      out.push(`${s.uuid}${plain(s.uuid)}`);
       for (const c of s.characteristics) {
         const can = Object.entries(c.properties).filter(([, on]) => on).map(([k]) => k).join(' ');
         let holds = '';
@@ -374,6 +427,7 @@ export class CapacitorBleTransport implements PodTransport {
   }
 
   private async scanForNextPod(timeoutMs: number): Promise<ScanResult | null> {
+    this.starts.push(Date.now());
     return new Promise((resolve) => {
       let settled = false;
 

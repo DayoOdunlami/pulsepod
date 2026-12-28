@@ -57,27 +57,35 @@ export function App() {
   useEffect(() => { if (native) void check().then((u) => u.kind === 'ready' && setUpdate(u)); }, []);
   useEffect(() => { document.documentElement.dataset.look = settings.look; });
 
-  // Keep adding pods until no more answer, then watch that they stay.
-  const connect = async () => {
-    if (linking.current) return; linking.current = true;
-    let last = ''; const before = podManager.getPods().length;
-    for (let miss = 0; miss < 2 && podManager.getPods().length < 12;) {
-      const n = podManager.getPods().length; setLink({ busy: n ? `${n} connected, looking for more` : 'Looking for pods', note: '', good: '' });
-      try { await podManager.connectPod(); miss = 0; } catch (e) { last = (e as Error).message; miss += podManager.getPods().length ? 2 : 1; }
-    }
-    const n = podManager.getPods().length;
-    if (n) podManager.reorderPods([...podManager.getOrder().filter((i) => podManager.getPods().some((p) => p.id === i)), ...podManager.getPods().map((p) => p.id).filter((i) => !podManager.getOrder().includes(i))]);
-    setLink({ busy: '', note: n ? '' : `No pods answered. ${/found|wake/i.test(last) ? 'Hit each one to wake it and close the BlazePod app.' : last}`, good: n ? `${n} ${n === 1 ? 'pod' : 'pods'} ready.` : '' });
+  // Listens until every pod it knows is back, or he says that is all of them.
+  const enoughNow = useRef(false);
+  const connect = async (how: 'back' | 'more' = 'more') => {
+    if (linking.current) return; linking.current = true; enoughNow.current = false;
+    const before = podManager.getPods().length, away = podManager.missing(), expect = how === 'back' || away.length ? podManager.getOrder() : [];
+    const tell = () => { const n = podManager.getPods().length; setLink({ busy: expect.length ? `${n} of ${expect.length} pods` : n ? `${n} connected. Hit any others to wake them` : 'Hit each pod to wake it', note: '', good: '' }); };
+    tell(); let last = '';
+    try {
+      if (!(await podManager.gather({ expect, quietMs: 45000, progress: tell, stopped: () => enoughNow.current }))) await podManager.connectPod();
+    } catch (e) { last = (e as Error).message ?? String(e); }
+    const n = podManager.getPods().length, left = podManager.missing().length;
+    if (n) podManager.reorderPods([...podManager.getOrder(), ...podManager.getPods().map((p) => p.id).filter((i) => !podManager.getOrder().includes(i))]);
+    setLink({ busy: '', note: last || (n || enoughNow.current ? '' : 'No pods answered. Hit each one to wake it, and close the BlazePod app.'), good: n ? `${n} ${n === 1 ? 'pod' : 'pods'} ready.${left ? ` ${left} still asleep.` : ''}` : '' });
     linking.current = false; again();
     // A pod that was not unlocked properly leaves after about ten seconds. Watch for that without holding anyone up.
     const mine = podManager.getPods().map((p) => p.id);
     if (n > before) setTimeout(() => { const lost = mine.filter((i) => !podManager.getPods().some((p) => p.id === i)).length; if (lost && !linking.current) setLink({ busy: '', good: '', note: `${lost} dropped out. Hit to wake and add again.` }); }, 12000);
   };
-  // Known pods connect by themselves when the app opens.
-  useEffect(() => { if (native && podManager.getOrder().length) void connect(); }, []);
+  // Known pods connect by themselves when the app opens, and come back by themselves if they drop out between games.
+  useEffect(() => { if (native && podManager.getOrder().length) void connect('back'); }, []);
+  const count = useRef(0), tried = useRef(0);
+  useEffect(() => {
+    const fell = pods.length < count.current; count.current = pods.length;
+    if (!fell || !native || virtual || live.phase !== 'idle' || hunt || room || !podManager.missing().length || Date.now() - tried.current < 20000) return;
+    tried.current = Date.now(); void connect('back');
+  }, [pods, live.phase]);
 
   const start = async (d = drill) => {
-    setErr(''); setHow(false); setFound(null); runner.dismissFinished(); keep({ last: d.id });
+    enoughNow.current = true; setErr(''); setHow(false); setFound(null); runner.dismissFinished(); keep({ last: d.id });
     if (podManager.getPods().length < d.minPods) return setOpen('pods');
     if (d.mode === 'hot_cold_radar') return setHunt(true);
     const v = variant(d), n = podManager.getPods().length;
@@ -138,11 +146,11 @@ export function App() {
       </div>
       {err && <p className="toast" role="alert">{err}</p>}
       <div className="bar">
-        <button onClick={() => setOpen('pods')} aria-label={`Pods. ${pods.length} ready`}><span className="tray">{pods.slice(0, 8).map((p) => <i key={p.id} data-low={(!virtual && p.battery != null && p.battery < 20) || undefined} />)}{!pods.length && <i className="none" />}</span>{link.busy ? 'Looking' : pods.length ? `${pods.length} pods` : 'Pods'}</button>
+        <button onClick={() => setOpen('pods')} aria-label={`Pods. ${pods.length} ready`}><span className="tray">{pods.slice(0, 8).map((p) => <i key={p.id} data-low={(!virtual && p.battery != null && p.battery < 20) || undefined} />)}{!pods.length && <i className="none" />}</span>{link.busy ? (podManager.getOrder().length ? `${pods.length} of ${podManager.getOrder().length}` : 'Looking') : pods.length ? `${pods.length} pods` : 'Pods'}</button>
         <button className="go" data-wide={!enough || undefined} onClick={() => { if (enough) void start(); else { setOpen('pods'); if (!virtual) void connect(); } }}>{enough ? 'Go' : pods.length ? `Add ${need}` : 'Connect'}</button>
         <button onClick={() => setOpen('people')} aria-label={`People. ${here.map((p) => p.name).join(', ')}`}><span className="faces">{here.slice(0, 3).map((p) => <i key={p.id}>{p.name[0]}</i>)}</span>{here.length > 1 ? `${here.length} here` : here[0].name}</button>
       </div>
-      {open === 'pods' && <PodsSheet measure={setRoom} pods={pods} link={{ ...link, run: () => void connect() }} redraw={() => { setPods(podManager.getPods()); again(); }} close={() => setOpen('')} />}
+      {open === 'pods' && <PodsSheet measure={setRoom} pods={pods} link={{ ...link, run: () => void connect(), stop: () => { enoughNow.current = true; } }} redraw={() => { setPods(podManager.getPods()); again(); }} close={() => setOpen('')} />}
       {open === 'app' && <AppSheet found={update} redraw={again} close={() => setOpen('')} />}
       {open === 'people' && <PeopleSheet all={people} here={here} sessions={sessions} setAll={setPeople} setHere={setHere} restored={() => { setSessions(loadSessions()); setPeople(loadAthletes()); setMine(loadCustomDrills()); }} close={() => setOpen('')} />}
       {open === 'rules' && <><RulesSheet drill={drill} pods={pods} onHit={onHit} setOnHit={setOnHit} set={(d) => setEdits((e) => ({ ...e, [d.id]: d }))} saved={(d) => { setMine(loadCustomDrills()); setEdits((e) => { const n = { ...e }; delete n[d.id]; delete n[drill.id]; return n; }); setOpen(''); setTimeout(() => jump(0), 50); }} close={() => setOpen('')} />{drill.isCustom && <button className="text bin" onClick={() => { setMine(deleteCustomDrill(drill.id)); setOpen(''); }}>Delete {drill.name}</button>}</>}
