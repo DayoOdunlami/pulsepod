@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { EditNames } from './Who';
 import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
 import { podManager } from '../ble/PodManager';
@@ -88,10 +89,10 @@ export function PodsSheet({ pods, link, measure, redraw, close }: { measure: (r:
     </Sheet>);
 }
 
-/** Who is playing, and under it everything you set once and forget. */
-export function PlayersPage({ all, here, setAll, setHere, restored, found, redraw, pods, head }: { all: AthleteProfile[]; here: AthleteProfile[]; setAll: (a: AthleteProfile[]) => void; setHere: (ids: string[]) => void; restored: () => void; found: Update | null; redraw: () => void; pods: () => void; head: ReactNode }) {
-  const [drop, setDrop] = useState(''), [kept, setKept] = useState(''), [up, setUp] = useState<Update | null>(found), [pct, setPct] = useState<number | null>(null), [err, setErr] = useState('');
-  const ids = here.map((p) => p.id), native = Capacitor.isNativePlatform();
+/** Everything you set once and forget. Who is playing is chosen inside each game. */
+export function SettingsPage({ all, here, setAll, setHere, restored, found, redraw, pods, head }: { all: AthleteProfile[]; here: AthleteProfile[]; setAll: (a: AthleteProfile[]) => void; setHere: (ids: string[]) => void; restored: () => void; found: Update | null; redraw: () => void; pods: () => void; head: ReactNode }) {
+  const [kept, setKept] = useState(''), [up, setUp] = useState<Update | null>(found), [pct, setPct] = useState<number | null>(null), [err, setErr] = useState('');
+  const native = Capacitor.isNativePlatform();
   useEffect(() => { if (found) setUp(found); }, [found]);
   const updates = <>
       {!native ? <p>Version {VERSION}. The Android app updates from here with one press.</p> : up?.kind === 'ready'
@@ -100,14 +101,11 @@ export function PlayersPage({ all, here, setAll, setHere, restored, found, redra
       {err && <p className="bad" role="alert">{err}</p>}
   </>;
   return (
-    <section className="sheet page" aria-label="Players">{head}
+    <section className="sheet page" aria-label="Settings">{head}
       {up?.kind === 'ready' && <div className="fresh"><h3>New version</h3>{updates}</div>}
-      <p>Tap everyone who is playing. They take turns in that order.</p>
-      <div className="people">{all.map((p) => { const on = ids.indexOf(p.id); return <button key={p.id} aria-pressed={on >= 0} onClick={() => setHere(on >= 0 ? ids.filter((i) => i !== p.id) : [...ids, p.id])}>{p.name}{on >= 0 && ids.length > 1 && <small>{on + 1}</small>}</button>; })}</div>
-      <form onSubmit={(e) => { e.preventDefault(); const f = e.currentTarget, n = String(new FormData(f).get('n')).trim(); if (!n) return; const r = addAthlete(n); setAll(r.athletes); setHere([...ids, r.created.id]); f.reset(); }}><input name="n" maxLength={16} placeholder="Add someone" aria-label="Add someone" autoComplete="off" /><button className="line">Add</button></form>
       <div className="folds">
-        <Fold name="Names" now="Change or remove">{all.map((p) => <form key={p.id} onSubmit={(e) => e.preventDefault()}><input defaultValue={p.name} maxLength={16} aria-label={`Name for ${p.name}`} onBlur={(e) => { const n = e.target.value.trim(); if (n && n !== p.name) setAll(renameAthlete(p.id, n)); }} />{all.length > 1 && <button type="button" className="text" onClick={() => { if (drop !== p.id) return setDrop(p.id); setAll(deleteAthlete(p.id)); setHere(ids.filter((i) => i !== p.id)); setDrop(''); }}>{drop === p.id ? 'Really?' : 'Remove'}</button>}</form>)}</Fold>
-        <Fold name="Settings" now={`${settings.mute ? 'Sound off' : 'Sound on'}, ${settings.look}`}>
+        <Fold name="Players" now={all.length === 1 ? all[0].name : `${all.length} people`}><p>Pick who is playing inside each game. Here you add, rename or remove people for good.</p><EditNames all={all} here={here} setHere={setHere} setAll={setAll} remove={deleteAthlete} /></Fold>
+        <Fold name="Sound and looks" now={settings.mute ? 'Sound off' : 'Sound on'}>
       <Pick label="All sound" now={!settings.mute} options={[[true, 'On'], [false, 'Off']]} set={(on) => { mute(!on); redraw(); }} />
       {!settings.mute && <><Pick label="Caller" now={settings.voice} options={[[true, 'Speaks'], [false, 'Quiet']]} set={(voice) => { keep({ voice }); redraw(); if (voice) say('Hello'); }} />
         <Pick label="Beeps" now={settings.sound} options={[[true, 'On'], [false, 'Off']]} set={(sound) => { keep({ sound }); redraw(); }} /></>}
@@ -136,6 +134,8 @@ export function RulesSheet({ drill, pods, onHit, set, setOnHit, saved, close }: 
       {m === 'color_hunt' && <Pick label="How many?" now={drill.targetHits} options={[[8, '8'], [15, '15'], [25, '25']]} set={(targetHits) => p({ targetHits })} />}
       {m === 'route' && <><fieldset><legend>The order</legend><p>{route.length ? route.join(', then ') : 'Straight through, first pod to last. Tap below to make your own.'}</p><div className="picks">{pods.map((_, i) => <button key={i} onClick={() => p({ route: [...route, i + 1], targetHits: (route.length + 1) * 3 })}>{i + 1}</button>)}{route.length > 0 && <button onClick={() => p({ route: [], targetHits: pods.length * 3 })}>Clear</button>}</div></fieldset>
         <Pick label="Laps" now={drill.targetHits / (route.length || pods.length || 6)} options={[[1, '1'], [3, '3'], [5, '5'], [10, '10']]} set={(n) => p({ targetHits: n * (route.length || pods.length || 6) })} /></>}
+      {m === 'hot_potato' && <><Pick label="Warning" now={drill.glow !== false} options={[[true, 'Heats up'], [false, 'No warning']]} set={(glow) => p({ glow })} /><p>{drill.glow !== false ? 'Blue, then amber, then red as it gets close to blowing.' : 'One colour and a steady tick. The first you know is the flash.'}</p></>}
+      {m === 'hot_cold_radar' && <><Pick label="Hidden pods" now={!!drill.glow} options={[[false, 'Stay dark'], [true, 'Light up']]} set={(glow) => p({ glow })} /><p>{drill.glow ? 'The pod you are after glows: dim blue when you are far, bright red when you are close.' : 'No lights, so only the phone helps. Stuck? Press Give us a flash.'}</p></>}
       {['speed_reflex', 'home_base', 'go_no_go', 'all_out', 'hot_potato', 'route'].includes(m) && !drill.work && <Pick label="Rounds" now={drill.rounds} options={[[1, '1'], [2, '2'], [3, '3'], [5, '5']]} set={(rounds) => p({ rounds })} />}
       {drill.rounds > 1 && !drill.work && m !== 'hot_potato' && <Pick label="Rest between" now={drill.restSec} options={[[8, '8s'], [15, '15s'], [30, '30s'], [60, '60s']]} set={(restSec) => p({ restSec })} />}
       {m === 'speed_reflex' && <Pick label="Lit at once" now={drill.simultaneousLights} options={[[1, '1'], [2, '2'], [3, '3']]} set={(simultaneousLights) => p({ simultaneousLights })} />}

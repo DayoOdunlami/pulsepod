@@ -86,3 +86,6 @@ details { margin-top:20px } summary { min-height:48px; font-weight:700; cursor:p
 [data-quiz] { flex:0 1 auto!important; margin:auto 0 } .now[data-quiz] strong { font-size:clamp(44px,15vw,84px)!important; line-height:1 } [data-virtual]:has(.answers) .floor { max-height:26vh; margin-top:10px }
 textarea { font:inherit; color:inherit; width:100%; border:2px solid #7a81a8; border-radius:6px; padding:12px 14px; margin-top:8px; resize:vertical }
 .sheet[data-tall] { height:calc(94% - var(--top)) } .fold { scroll-margin-top:76px } .shelf-head h2 { white-space:nowrap }
+.players p { font-weight:700; margin:0 0 4px } .players>div { display:flex; gap:8px } .names { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; flex:1; padding:2px } .names::-webkit-scrollbar { display:none } .players button { flex:none; border:2px solid currentColor; border-radius:6px; padding:0 14px; font-weight:700; white-space:nowrap } .players small { display:inline; margin-left:8px; opacity:.85 } .players [aria-pressed=true] { background:var(--ink); color:var(--ground); border-color:var(--ink)!important } .players .add { border-style:dashed; margin:2px 0 }
+.sheet .players { --ground:#fff; margin:14px 0 18px }
+.fold summary b { white-space:nowrap }

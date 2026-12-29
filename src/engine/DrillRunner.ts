@@ -146,6 +146,7 @@ export class DrillRunner {
   private survivalLives = 3;
   private buzzerLocked = false;
   private hotPotatoEndPerfMs = 0;
+  private hotPotatoFuseMs = 1;
   private hotPotatoPodId: string | null = null;
   private tugFrontier = 0;
   private asked = new Set<string>();
@@ -946,6 +947,7 @@ export class DrillRunner {
     if (!drill || this.state.phase !== 'running') return;
 
     const fuseMs = randomBetween(8000, 17000);
+    this.hotPotatoFuseMs = fuseMs;
     this.hotPotatoEndPerfMs = performance.now() + fuseMs;
     this.hotPotatoPodId = null;
 
@@ -960,9 +962,13 @@ export class DrillRunner {
         return;
       }
       audioCues.countdownTick(drill.soundEnabled);
-      const nextGap = Math.max(140, Math.min(700, Math.round(left * 0.08)));
-      if (left < 3200 && this.hotPotatoPodId && this.activeCues.has(this.hotPotatoPodId)) {
-        void this.manager.setColor(this.hotPotatoPodId, POD_COLORS.red.rgb, 'red', true);
+      // With no warning, the ticking must not give it away either.
+      const nextGap = drill.glow === false ? 700 : Math.max(140, Math.min(700, Math.round(left * 0.08)));
+      const cue = this.hotPotatoPodId ? this.activeCues.get(this.hotPotatoPodId) : null, heat = this.potatoHeat();
+      if (cue && this.hotPotatoPodId && cue.colorId !== heat) {
+        cue.colorId = heat;
+        this.sayHeat(heat);
+        void this.manager.setColor(this.hotPotatoPodId, POD_COLORS[heat].rgb, heat, true);
       }
       this.schedule(schedulePulse, nextGap);
     };
@@ -978,13 +984,22 @@ export class DrillRunner {
     if (!pod) return;
 
     this.hotPotatoPodId = pod.id;
-    const left = this.hotPotatoEndPerfMs - performance.now();
-    const colorId: PodColorId = left < 3500 ? 'red' : 'amber';
-    this.state.cuePrompt = left < 3500 ? 'HURRY! PASS THE BOMB!' : `PASS FROM ${pod.name.toUpperCase()}!`;
-    this.state.cuePromptColor = colorId;
-    this.emit();
-
+    const colorId = this.potatoHeat();
+    this.sayHeat(colorId);
     this.lightPod(pod, colorId, 'target', true);
+  }
+
+  /** Cool blue, then amber, then red as the fuse burns. How long the fuse is stays a secret. */
+  private potatoHeat(): PodColorId {
+    if (this.state.drill?.glow === false) return 'amber';
+    const left = (this.hotPotatoEndPerfMs - performance.now()) / this.hotPotatoFuseMs;
+    return left > 0.6 ? 'blue' : left > 0.25 ? 'amber' : 'red';
+  }
+
+  private sayHeat(heat: PodColorId): void {
+    this.state.cuePrompt = heat === 'red' ? 'HURRY! PASS THE BOMB!' : 'PASS IT ON!';
+    this.state.cuePromptColor = heat;
+    this.emit();
   }
 
   private explodeHotPotato(): void {

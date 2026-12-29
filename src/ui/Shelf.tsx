@@ -55,7 +55,7 @@ export function SearchSheet({ entries, close }: { entries: (Entry<() => void> & 
 }
 
 /** Choose a session, or make one by tapping games in order. */
-export function PlansSheet({ zone, find, all, pods, people, own, save, drop, go, close }: { zone: 'Train' | 'Games'; find: (id: string) => DrillConfig | undefined; all: DrillConfig[]; pods: number; people: number; own: Plan[]; save: (p: Plan) => void; drop: (id: string) => void; go: (p: Plan) => void; close: () => void }) {
+export function PlansSheet({ zone, find, all, pods, people, own, save, drop, go, close, who }: { who: ReactNode; zone: 'Train' | 'Games'; find: (id: string) => DrillConfig | undefined; all: DrillConfig[]; pods: number; people: number; own: Plan[]; save: (p: Plan) => void; drop: (id: string) => void; go: (p: Plan) => void; close: () => void }) {
   const [make, setMake] = useState<string[] | null>(null), n = zone === 'Train' ? 1 : people;
   if (make) return (
     <Sheet title="Make your own" close={() => setMake(null)}>
@@ -67,6 +67,7 @@ export function PlansSheet({ zone, find, all, pods, people, own, save, drop, go,
   return (
     <Sheet title={zone === 'Train' ? 'Workouts' : 'Sessions'} close={close}>
       <p>{zone === 'Train' ? 'Several in a row, with rests. Press Go once and it runs itself.' : 'Several games with points for each, and one winner at the end.'}</p>
+      {who}
       {[...own, ...PLANS].filter((p) => p.zone === zone).map((p) => { const wrong = n < p.min ? 'Pick at least two players first' : n > p.max ? 'Only for two players' : '', steps = fit(p, find, pods || 99, n), few = !wrong && steps.length < 2, left = p.steps.length - steps.length; return (
         <div key={p.id} className="plan"><b>{p.name}</b>{p.line && <p>{p.line}</p>}<p>{steps.map((d) => coverOf(d).name).join(', ')}</p><p><strong>{wrong || (few ? 'Needs more pods or players' : `About ${minutes(steps, n)} minutes${left ? `. ${left} left out, as it needs more pods or players` : ''}`)}</strong></p>
           <div className="pair"><button className="line" disabled={!!wrong || few} onClick={() => go(p)}>Start</button>{p.own && <button className="line" onClick={() => drop(p.id)}>Delete</button>}</div></div>); })}

@@ -5,10 +5,10 @@ import type { Plan } from '../domain/plan';
 import { audioCues } from '../engine/audio';
 
 export type Look = 'posters' | 'night' | 'day';
-export interface Settings { look: Look; voice: boolean; sound: boolean; mute: boolean; here: string[]; last: string; tab: 'Train' | 'Games' | 'History' | 'Players'; at: Record<string, string>; have: number; sort: Partial<Record<'Train' | 'Games', Sort>>; fair: boolean; plans: Plan[]; spots: Record<string, [number, number]> }
+export interface Settings { look: Look; voice: boolean; sound: boolean; mute: boolean; here: string[]; last: string; tab: 'Train' | 'Games' | 'History' | 'Settings'; at: Record<string, string>; have: number; sort: Partial<Record<'Train' | 'Games', Sort>>; fair: boolean; plans: Plan[]; spots: Record<string, [number, number]> }
 const KEY = 'lumo.settings.v2';
 const base: Settings = { look: 'posters', voice: true, sound: true, mute: false, here: [], last: '', tab: 'Train', at: {}, have: 4, sort: {}, fair: true, plans: [], spots: {} };
-export const settings: Settings = (() => { try { return { ...base, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...base }; } })();
+export const settings: Settings = (() => { try { const s = { ...base, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; return s.tab === 'Players' ? { ...s, tab: 'Settings' } : s; } catch { return { ...base }; } })();
 export function keep(p: Partial<Settings>) { Object.assign(settings, p); try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* storage off */ } }
 
 // Android apps have no browser speech, so the phone's own voice is used there.

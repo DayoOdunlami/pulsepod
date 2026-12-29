@@ -18,7 +18,7 @@ export const SAYS: Partial<Record<PodColorId, string>> = { blue: 'Blue', green: 
 const dark = (c: PodColorId) => c === 'amber' || c === 'white';
 const SEATS: PodColorId[] = ['cyan', 'amber', 'green', 'magenta', 'violet', 'blue'];
 
-export const whose = (here: AthleteProfile[], slots: number[]) => guards(here.map((p) => p.name), slots).filter(([, s]) => s.length).map(([n, s]) => `${n} ${s.length > 2 ? `${s.slice(0, -1).join(', ')} and ${s.at(-1)}` : s.join(' and ')}`).join(', ');
+export const whose = (here: AthleteProfile[], slots: number[]) => guards(here.map((p) => p.name), slots).filter(([, s]) => s.length).map(([n, s]) => `${n} has ${s.length > 2 ? `${s.slice(0, -1).join(', ')} and ${s.at(-1)}` : s.join(' and ')}`).join('. ');
 
 // The caller. Speaks only at moments worth hearing, so nobody has to look at the phone.
 export function useCaller(live: LiveSessionState, names: string[]) {
@@ -75,7 +75,7 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
           {(['cyan', 'amber'] as const).map((k, i) => <div key={k} style={{ background: HEX[k], color: i ? '#121633' : '#fff' }}><b>{m === 'tug_of_war' ? '' : live.hits.filter((h) => h.outcome === 'hit' && h.player === i + 1).length}</b><span>{name(i, k)}</span></div>)}
         </div>)}
       {run && left != null && !['survival', 'all_out', 'route'].includes(m) && <div className="time" style={{ transform: `scaleX(${left / total})` }} />}
-      <header><span>{duel ? '' : here[0].name}</span>{m === 'survival' && run && <span className="lives" aria-label={`${live.survivalLives} lives left`}>{[1, 2, 3].map((n) => <i key={n} data-on={n <= live.survivalLives || undefined} />)}</span>}<SoundButton /></header>
+      <header><span>{duel ? '' : here.length > 1 && ['hot_potato', 'quiz_buzzer'].includes(m) ? c.name : here[0].name}</span>{m === 'survival' && run && <span className="lives" aria-label={`${live.survivalLives} lives left`}>{[1, 2, 3].map((n) => <i key={n} data-on={n <= live.survivalLives || undefined} />)}</span>}<SoundButton /></header>
       {(!duel || !run) && <div className="now" data-quiz={(m === 'quiz_pods' && run) || undefined}><strong data-long={big.length > 3 || undefined} style={big.length > 6 ? { fontSize: `min(${Math.floor(150 / big.length)}vw, 130px)` } : undefined}>{big}</strong><p>{under}</p></div>}
       {m === 'quiz_pods' && run && live.question && <ul className="answers">{live.question.options.map((o) => <li key={o.podId} data-out={o.out || undefined} data-right={(live.question!.done && o.right) || undefined} style={{ background: HEX[o.colorId], color: dark(o.colorId) ? '#121633' : '#fff' }}><span>{SAYS[o.colorId]}</span><b>{o.text}</b></li>)}</ul>}
       {virtual && <Floor pods={pods} line={m === 'tug_of_war'} />}
@@ -89,8 +89,10 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
 }
 
 const HEAT = { freezing: ['#1d3bd1', 'Freezing'], cold: ['#0a6c8f', 'Cold'], warm: ['#d97a00', 'Warm'], hot: ['#d6481a', 'Hot'], burning: ['#b51d1d', 'Burning'] } as const;
+// A hidden pod warms up in colour and in brightness, so it is hard to spot from across the room and easy when you are close.
+const GLOW = { freezing: { r: 0, g: 20, b: 80 }, cold: { r: 0, g: 90, b: 120 }, warm: { r: 180, g: 90, b: 0 }, hot: { r: 230, g: 50, b: 0 }, burning: { r: 255, g: 0, b: 0 } };
 // Hotter, colder: the one game where the phone comes with you. The whole screen is the temperature.
-export function Hunt({ pods, virtual, onDone, onStop }: { pods: PodState[]; virtual: boolean; onDone: (found: { pod: PodState; ms: number }[]) => void; onStop: () => void }) {
+export function Hunt({ glow, pods, virtual, onDone, onStop }: { glow: boolean; pods: PodState[]; virtual: boolean; onDone: (found: { pod: PodState; ms: number }[]) => void; onStop: () => void }) {
   const [queue] = useState(() => pods.map((p) => p.id).sort(() => Math.random() - 0.5));
   const [found, setFound] = useState(0), [ready, setReady] = useState(false), [r, setR] = useState<HeatReading | null>(null);
   const now = useRef<HeatReading | null>(null), start = useRef(0), times = useRef<{ pod: PodState; ms: number }[]>([]), sim = useRef(-88), band = useRef('');
@@ -101,7 +103,7 @@ export function Hunt({ pods, virtual, onDone, onStop }: { pods: PodState[]; virt
     const t = new PodProximityTracker(); let on = true, ping: ReturnType<typeof setTimeout>;
     sim.current = -88; band.current = ''; if (virtual) podManager.setVirtualPodRssi(target, -88);
     const poll = async () => { const v = await podManager.readRssi(target).catch(() => null); if (!on || v == null) return; const n = t.push(v); now.current = n; setR(n);
-      if (n.band !== band.current) { band.current = n.band; say(HEAT[n.band][1]); } };
+      if (n.band !== band.current) { band.current = n.band; say(HEAT[n.band][1]); if (glow) void podManager.setColor(target, GLOW[n.band], null, true); } };
     const id = setInterval(poll, 320); void poll();
     const beat = () => { if (now.current) audioCues.sonarPing(settings.sound, now.current.proximityPct); ping = setTimeout(beat, now.current?.pingIntervalMs ?? 1100); };
     ping = setTimeout(beat, 500);
@@ -111,7 +113,7 @@ export function Hunt({ pods, virtual, onDone, onStop }: { pods: PodState[]; virt
       if (found + 1 === queue.length) onDone(times.current); else { say(`Found it. ${queue.length - found - 1} to go`); setFound(found + 1); } });
     return () => { on = false; clearInterval(id); clearTimeout(ping); off(); };
   }, [ready, target]);
-  if (!ready) return <div className="play" style={{ background: '#0a6c8f' }}><div className="now"><strong data-long>Hide them</strong><p>Put {pods.length} {pods.length === 1 ? 'pod' : 'pods'} around the house. Their lights are off.</p></div><footer><button className="go" onClick={() => { start.current = Date.now(); setReady(true); say('Hunt'); }}>Start the hunt</button><button className="line" onClick={onStop}>Stop</button></footer></div>;
+  if (!ready) return <div className="play" style={{ background: '#0a6c8f' }}><div className="now"><strong data-long>Hide them</strong><p>Put {pods.length} {pods.length === 1 ? 'pod' : 'pods'} around the house. {glow ? 'Each one glows brighter as you get close.' : 'Their lights are off.'}</p></div><footer><button className="go" onClick={() => { start.current = Date.now(); setReady(true); say('Hunt'); }}>Start the hunt</button><button className="line" onClick={onStop}>Stop</button></footer></div>;
   const deaf = !virtual && !Capacitor.isNativePlatform();
   const [bg, word] = r ? HEAT[r.band] : ['#1d3bd1', deaf ? 'No signal' : 'Listening'];
   return (
@@ -120,6 +122,6 @@ export function Hunt({ pods, virtual, onDone, onStop }: { pods: PodState[]; virt
       <div className="now"><strong data-long style={{ fontSize: 'min(24vw,104px)' }}>{word}</strong><p>{r?.trend === 'warmer' ? 'Getting warmer' : r?.trend === 'colder' ? 'Getting colder' : deaf ? 'Browsers cannot measure how close a pod is. Play this one in the Android app.' : 'Keep moving'}</p></div>
       <div className="heat" aria-hidden="true"><i style={{ height: `${r?.proximityPct ?? 0}%` }} /></div>
       <footer>{virtual ? <><button className="go" onClick={() => { sim.current += 9; podManager.setVirtualPodRssi(target, sim.current); if (sim.current > -46) podManager.simulateTap(target); }}>Step closer</button><button className="line" onClick={() => { sim.current -= 9; podManager.setVirtualPodRssi(target, sim.current); }}>Step away</button></>
-        : <button className="line" onClick={() => { void podManager.setColor(target, POD_COLORS.white.rgb, 'white', false); setTimeout(() => void podManager.turnOff(target), 1000); }}>Give us a flash</button>}<button className="line" onClick={onStop}>Stop</button></footer>
+        : !glow && <button className="line" onClick={() => { void podManager.setColor(target, POD_COLORS.white.rgb, 'white', false); setTimeout(() => void podManager.turnOff(target), 1000); }}>Give us a flash</button>}<button className="line" onClick={onStop}>Stop</button></footer>
     </div>);
 }

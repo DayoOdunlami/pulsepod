@@ -18,7 +18,7 @@ export function FamilyCode() {
       {err && <p className="bad" role="alert">{WHY[err]}</p>}</>);
   return (
     <><h3>On every device</h3>
-      <p>Type this on your other phones and tablets, under Players, Other devices.</p>
+      <p>Type this on your other phones and tablets, under Settings, Other devices.</p>
       <p className="code" aria-label={s.code.split('').join(' ')}>{pretty(s.code).split(' ').map((g, i) => <span key={i}>{g} </span>)}</p>
       <p>Anyone with the code can see and change your family's names and runs, so keep it in the family.</p>
       <p className={bad ? 'bad' : 'good'} role="status">{bad ? WHY[bad] : s.busy ? 'Sending and fetching' : s.waiting ? `${s.waiting} waiting to send` : s.last ? `Up to date, ${ago(s.last)}` : 'Starting'}</p>

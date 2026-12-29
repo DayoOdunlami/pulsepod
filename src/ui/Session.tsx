@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AthleteProfile, DrillConfig, SessionRecord } from '../domain/drills';
 import { table, points } from '../domain/fair';
 import { placesOf, seats, TOGETHER, type Plan } from '../domain/plan';
+import { isGuest } from '../domain/people';
 import { coverOf, mark } from './covers';
 import { whose } from './Play';
 import { say, settings } from './settings';
@@ -33,7 +34,7 @@ export function SessionScreen({ night, slots, go, skip, end, again }: { night: N
   if (over) return (
     <div className="result"><header><span>{night.plan.name}</span></header>
       <h1>{solo ? 'All done' : won.length > 1 ? 'A tie' : `${won[0]} wins`}</h1>
-      <p className="lead">{solo ? `${night.steps.length} finished. Each one is in History.` : `After ${night.steps.length} games.`}</p>
+      <p className="lead">{solo ? `${night.steps.length} finished.${isGuest(night.people[0].id) ? '' : ' Each one is in History.'}` : `After ${night.steps.length} games.`}</p>
       {!solo && <ol className="board">{rows.map((r) => <li key={r.name}><span>{r.place}</span>{r.name}<b>{r.pts}</b></li>)}</ol>}
       <footer><button className="go" onClick={again}>Again</button><button className="line" onClick={end}>Finish</button></footer></div>);
   const c = coverOf(d);
@@ -41,7 +42,7 @@ export function SessionScreen({ night, slots, go, skip, end, again }: { night: N
     <div className="result" key={`${night.at}.${night.turn}`}><header><span>{night.plan.name}, {night.at + 1} of {night.steps.length}</span></header>
       {night.note && <p className="lead">{night.note}</p>}
       <h1>{c.name}</h1>
-      <p className="lead">{group ? (d.mode === 'hot_potato' ? `Everyone. Your pods: ${whose(night.people, slots)}` : d.mode === 'quiz_buzzer' ? `Everyone. ${night.people.map((p, i) => `${p.name} pod ${i + 1}`).join(', ')}` : `${night.people[0].name} is blue, ${night.people[1]?.name} is amber`) : solo ? c.line : `${who.name}, your go`}</p>
+      <p className="lead">{group ? (d.mode === 'hot_potato' ? `Everyone. ${whose(night.people, slots)}` : d.mode === 'quiz_buzzer' ? `Everyone. ${night.people.map((p, i) => `${p.name} pod ${i + 1}`).join(', ')}` : `${night.people[0].name} is blue, ${night.people[1]?.name} is amber`) : solo ? c.line : `${who.name}, your go`}</p>
       {left > 0 && <p className="lead">{group || solo ? `Starts in ${left}` : `Lights come on in ${left}. Hit one to start`}</p>}
       {!solo && (night.at > 0) ? <ol className="board">{rows.map((r) => <li key={r.name}><span>{r.place}</span>{r.name}<b>{r.pts}</b></li>)}</ol> : <svg viewBox="-20 -40 340 340" className="picture" aria-hidden="true">{c.art}</svg>}
       <footer><button className="go" onClick={() => { setLeft(0); go(false); }}>Go</button><button className="line" onClick={() => { setLeft(0); skip(); }}>Skip</button><button className="line" onClick={end}>End</button></footer></div>);
