@@ -304,4 +304,68 @@ describe('WavelightRunner real-time simulation', () => {
     expect(runner.getState().holding).toBe(true);
     runner.stop(false);
   });
+
+  test('BLE diff cache never floods target pod with duplicate setColor writes while rabbit moves', async () => {
+    const manager = new PodManager();
+    manager.setVirtualPodCount(4);
+    const runner = new WavelightRunner(manager);
+    const pods = manager.getPods();
+    const setColorSpy = vi.spyOn(manager, 'setColor');
+
+    await runner.prepare(baseConfig({ layout: 'both_ends', roomMetres: 20, podCount: 4 }), {
+      athletes: [{ id: 'a1', name: 'Dayo' }],
+      quickOrder: true,
+      autoStart: true,
+    });
+
+    await wait(3000);
+    setColorSpy.mockClear();
+
+    // Advance 6 seconds while rabbit moves from Pod 1 -> Pod 2 -> Pod 3 (before 1.5s urgency)
+    await wait(6000);
+    const targetWrites = setColorSpy.mock.calls.filter(([id]) => id === pods[3].id);
+    // Target pod (Pod 4) was already lit green at shuttle start, so 0 redundant writes during the 6s sweep!
+    expect(targetWrites.length).toBe(0);
+    runner.stop(false);
+  });
+
+  test('wrong pod tap emits clear live feedback and Strike 1 self-heals phase on current end tap', async () => {
+    const manager = new PodManager();
+    manager.setVirtualPodCount(4);
+    const runner = new WavelightRunner(manager);
+    const pods = manager.getPods();
+
+    await runner.prepare(baseConfig({ layout: 'both_ends', roomMetres: 20, podCount: 4 }), {
+      athletes: [{ id: 'a1', name: 'Dayo' }],
+      quickOrder: true,
+      autoStart: true,
+    });
+
+    await wait(3000);
+    // Shuttle 1 expects Far Pod (Pod 4). User accidentally taps middle Pod 2 -> clear feedback!
+    await wait(1500);
+    manager.simulateTap(pods[1].id);
+    expect(runner.getState().lastTapFeedback).toMatchObject({
+      podId: pods[1].id,
+      ok: false,
+    });
+    expect(runner.getState().lastTapFeedback?.message).toContain('P4');
+
+    // Miss Shuttle 1 completely -> Strike 1, now on Shuttle 2 heading back to Start (Pod 1)!
+    await wait(7500);
+    expect(runner.getState().strikes).toBe(1);
+    expect(runner.getState().step).toMatchObject({ level: 1, shuttle: 2 });
+
+    // User runs back and taps Start Pod (Pod 1) -> self-heals phase cleanly instead of staying stuck on Pod 4!
+    await wait(3000);
+    manager.simulateTap(pods[0].id);
+    expect(runner.getState().holding).toBe(true);
+    expect(runner.getState().lastTapFeedback?.ok).toBe(true);
+
+    // Advance past Shuttle 2 beep -> Strike clears and runner stays alive!
+    await wait(6000);
+    expect(runner.getState().phase).toBe('running');
+    expect(runner.getState().strikes).toBe(0);
+    runner.stop(false);
+  });
 });

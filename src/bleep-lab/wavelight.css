@@ -137,6 +137,30 @@
   height: auto;
   display: block;
 }
+.wl-track-foot {
+  font: 700 12px/1.25 var(--font-mono);
+  text-align: center;
+  color: rgba(255, 255, 255, 0.78);
+  padding-top: 2px;
+}
+.wl-track-foot[data-tone='ok'] {
+  color: #5dffb0;
+}
+.wl-track-foot[data-tone='warn'] {
+  color: #ffd166;
+}
+.wl-tap-chip {
+  margin-top: 4px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font: 700 12px/1.2 var(--font-mono);
+  background: rgba(93, 255, 176, 0.16);
+  color: #5dffb0;
+}
+.wl-tap-chip[data-ok='false'] {
+  background: rgba(255, 178, 26, 0.22);
+  color: #ffd166;
+}
 
 /* Setup control groups */
 .wl-group {

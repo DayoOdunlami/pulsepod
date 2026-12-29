@@ -22,6 +22,7 @@ import {
   type WavelightConfig,
 } from './protocol';
 import { WavelightRunner, type LivePodNode, type WavelightLiveState } from './WavelightRunner';
+import { wavelightAudio } from './audio';
 import './wavelight.css';
 
 const POD_HEX: Record<PodColorId, string> = {
@@ -62,6 +63,9 @@ function TrackCanvas({
   live,
   holding,
   usedMeasured,
+  flashedPodId,
+  footerNote,
+  footerTone,
   onTapPod,
 }: {
   layout: LayoutMode;
@@ -73,6 +77,9 @@ function TrackCanvas({
   live: boolean;
   holding: boolean;
   usedMeasured: boolean;
+  flashedPodId?: string | null;
+  footerNote?: string | null;
+  footerTone?: 'ok' | 'warn';
   onTapPod?: (id: string) => void;
 }) {
   const isLoop = layout === 'perimeter_loop';
@@ -109,17 +116,18 @@ function TrackCanvas({
           <ellipse cx="160" cy="68" rx="122" ry="46" fill="none" stroke="rgba(93,255,176,0.35)" strokeWidth="2" strokeDasharray="6 6" />
           {nodes.map((node, i) => {
             const [cx, cy] = loopPoint(node.fraction);
-            const fill = node.colorId ? POD_HEX[node.colorId] : node.isTarget ? '#22c55e' : '#334155';
+            const flashed = flashedPodId === node.id;
+            const fill = flashed ? '#ffffff' : node.colorId ? POD_HEX[node.colorId] : node.isTarget ? '#22c55e' : '#334155';
             return (
               <g
                 key={node.id}
                 onClick={() => onTapPod?.(node.id)}
                 style={{ cursor: onTapPod ? 'pointer' : 'default' }}
               >
-                {node.isTarget && (
-                  <circle cx={cx} cy={cy} r="20" fill="none" stroke={fill} strokeWidth="2" opacity="0.55" />
+                {(node.isTarget || flashed) && (
+                  <circle cx={cx} cy={cy} r={flashed ? 23 : 20} fill="none" stroke={flashed ? '#ffffff' : fill} strokeWidth={flashed ? 3 : 2} opacity={flashed ? 0.95 : 0.55} />
                 )}
-                <circle cx={cx} cy={cy} r="13" fill={fill} stroke="#ffffff" strokeWidth={node.isTarget ? 2.5 : 1.5} />
+                <circle cx={cx} cy={cy} r="13" fill={fill} stroke="#ffffff" strokeWidth={node.isTarget || flashed ? 2.5 : 1.5} />
                 <text x={cx} y={cy + 4} textAnchor="middle" fontSize="11" fontWeight="800" fill="#0b0e17">
                   {i === 0 ? 'H' : node.slot}
                 </text>
@@ -145,11 +153,13 @@ function TrackCanvas({
         <svg className="wl-track-svg" viewBox="0 0 320 120" role="img" aria-label="Multi-runner parallel lanes">
           {nodes.slice(0, 4).map((node, i, arr) => {
             const y = 20 + (i * 80) / Math.max(1, arr.length - 1 || 1);
-            const fill = node.colorId ? POD_HEX[node.colorId] : '#475569';
+            const flashed = flashedPodId === node.id;
+            const fill = flashed ? '#ffffff' : node.colorId ? POD_HEX[node.colorId] : '#475569';
             const rx = 44 + rabbitPos * 232;
             return (
               <g key={node.id} onClick={() => onTapPod?.(node.id)} style={{ cursor: onTapPod ? 'pointer' : 'default' }}>
                 <line x1="44" y1={y} x2="276" y2={y} stroke="rgba(255,255,255,0.22)" strokeWidth="4" strokeLinecap="round" />
+                {flashed && <circle cx="44" cy={y} r="17" fill="none" stroke="#ffffff" strokeWidth="2.5" />}
                 <circle cx="44" cy={y} r="11" fill={fill} stroke="#fff" strokeWidth="2" />
                 <text x="14" y={y + 4} fontSize="10" fontWeight="700" fill="#fff">
                   {(node.runnerName ?? `P${node.slot}`).slice(0, 5)}
@@ -187,13 +197,16 @@ function TrackCanvas({
           )}
           {nodes.map((node, i) => {
             const cx = 34 + node.fraction * 252;
-            const fill = node.colorId
-              ? POD_HEX[node.colorId]
-              : node.isTarget
-                ? '#22c55e'
-                : node.role === 'pacer'
-                  ? '#38bdf8'
-                  : '#475569';
+            const flashed = flashedPodId === node.id;
+            const fill = flashed
+              ? '#ffffff'
+              : node.colorId
+                ? POD_HEX[node.colorId]
+                : node.isTarget
+                  ? '#22c55e'
+                  : node.role === 'pacer'
+                    ? '#334155'
+                    : '#475569';
             const tag =
               node.role === 'start'
                 ? 'START'
@@ -208,11 +221,11 @@ function TrackCanvas({
                 onClick={() => onTapPod?.(node.id)}
                 style={{ cursor: onTapPod ? 'pointer' : 'default' }}
               >
-                {node.isTarget && (
-                  <circle cx={cx} cy="48" r="21" fill="none" stroke={fill} strokeWidth="2.5" opacity="0.55" />
+                {(node.isTarget || flashed) && (
+                  <circle cx={cx} cy="48" r={flashed ? 24 : 21} fill="none" stroke={flashed ? '#ffffff' : fill} strokeWidth={flashed ? 3 : 2.5} opacity={flashed ? 0.95 : 0.55} />
                 )}
-                <circle cx={cx} cy="48" r="14" fill={fill} stroke="#ffffff" strokeWidth={node.isTarget ? 2.5 : 1.5} />
-                <text x={cx} y="52" textAnchor="middle" fontSize="11" fontWeight="800" fill="#0b0e17">
+                <circle cx={cx} cy="48" r="14" fill={fill} stroke="#ffffff" strokeWidth={node.isTarget || flashed ? 2.5 : 1.5} />
+                <text x={cx} y="52" textAnchor="middle" fontSize="11" fontWeight="800" fill={fill === '#334155' || fill === '#475569' ? '#f8fafc' : '#0b0e17'}>
                   {node.slot}
                 </text>
                 <text
@@ -243,6 +256,11 @@ function TrackCanvas({
             </g>
           )}
         </svg>
+      )}
+      {footerNote && (
+        <div className="wl-track-foot" data-tone={footerTone}>
+          {footerNote}
+        </div>
       )}
     </div>
   );
@@ -287,6 +305,8 @@ export function WavelightBleep({
   const [pacerStyle, setPacerStyle] = useState<PacerStyle>('rabbit');
   const [preBeepCue, setPreBeepCue] = useState<boolean>(true);
   const [err, setErr] = useState<string>('');
+  const [tapCheck, setTapCheck] = useState<{ podId: string; slot: number; tested: string[] } | null>(null);
+  const [liveFlashId, setLiveFlashId] = useState<string | null>(null);
 
   useEffect(() => {
     const unsub = runner.subscribe((next) => setLive(next));
@@ -295,6 +315,44 @@ export function WavelightBleep({
       runner.stop(false);
     };
   }, [runner]);
+
+  // Live Setup Studio Tap Check: tap any physical pod before starting to confirm it registers!
+  useEffect(() => {
+    if (live.phase !== 'idle') return;
+    let clearFlash: ReturnType<typeof setTimeout> | null = null;
+    const unsub = podManager.onTap((ev) => {
+      const pod = podManager.getPods().find((p) => p.id === ev.podId);
+      const slot = pod?.slot ?? 1;
+      wavelightAudio.tapConfirm(settings.sound && !settings.mute);
+      void podManager.setColor(ev.podId, POD_COLORS.green.rgb, 'green', false);
+      setTimeout(() => {
+        if (runner.getState().phase === 'idle') void podManager.turnOff(ev.podId);
+      }, 320);
+      setTapCheck((prev) => {
+        const tested = prev?.tested.includes(ev.podId)
+          ? prev.tested
+          : [...(prev?.tested ?? []), ev.podId];
+        return { podId: ev.podId, slot, tested };
+      });
+      if (clearFlash) clearTimeout(clearFlash);
+      clearFlash = setTimeout(() => {
+        setTapCheck((prev) => (prev ? { ...prev, podId: '' } : null));
+      }, 450);
+    });
+    return () => {
+      unsub();
+      if (clearFlash) clearTimeout(clearFlash);
+    };
+  }, [live.phase, runner]);
+
+  // Brief white pulse on the tapped pod during a live run
+  useEffect(() => {
+    const fb = live.lastTapFeedback;
+    if (!fb) return;
+    setLiveFlashId(fb.podId);
+    const id = setTimeout(() => setLiveFlashId(null), 320);
+    return () => clearTimeout(id);
+  }, [live.lastTapFeedback]);
 
   // Keep podCount synced when pods connect/disconnect in idle
   useEffect(() => {
@@ -663,6 +721,11 @@ export function WavelightBleep({
               )}
             </div>
           )}
+          {live.lastTapFeedback && (
+            <div className="wl-tap-chip" data-ok={live.lastTapFeedback.ok ? 'true' : 'false'}>
+              {live.lastTapFeedback.message}
+            </div>
+          )}
         </div>
 
         {/* Live 60fps Wavelight Track Visualizer */}
@@ -676,6 +739,14 @@ export function WavelightBleep({
           live={live.phase === 'running' || live.phase === 'recovering'}
           holding={live.holding}
           usedMeasured={live.usedMeasuredPositions}
+          flashedPodId={liveFlashId}
+          footerNote={
+            live.phase === 'running'
+              ? live.holding
+                ? 'Blue = wait at line for next beep'
+                : 'Green = tap target · Cyan = moving pace rabbit'
+              : null
+          }
           onTapPod={virtual ? (id) => podManager.simulateTap(id) : undefined}
         />
 
@@ -746,11 +817,13 @@ export function WavelightBleep({
               Go now
             </button>
           )}
-          {(live.phase === 'running' || live.phase === 'recovering') && !virtual && (
-            <button className="wl-btn-line" onClick={() => runner.manualTap()}>
-              Manual tap
-            </button>
-          )}
+          {(live.phase === 'running' || live.phase === 'recovering') &&
+            !virtual &&
+            live.nodes.some((n) => !n.connected) && (
+              <button className="wl-btn-line" onClick={() => runner.manualTap()}>
+                Fallback tap
+              </button>
+            )}
           <button
             className={live.phase === 'running' || live.phase === 'recovering' ? 'wl-btn-go' : 'wl-btn-line'}
             onClick={() => runner.stop(live.phase === 'running' || live.phase === 'recovering')}
@@ -768,6 +841,14 @@ export function WavelightBleep({
   const roomOptions = Array.from(
     new Set([0, 5, 8, 10, 12.5, 15, 20, ...(measured ? [measured] : [])])
   ).sort((a, b) => a - b);
+  const connectedIds = pods.filter((p) => p.connected).map((p) => p.id);
+  const walked = runner.hasWalkedOrder(connectedIds, effectivePods);
+  const needsWalkFirst =
+    !virtual &&
+    !walked &&
+    connectedCount >= 2 &&
+    layout !== 'single_wall' &&
+    layout !== 'multi_runner';
 
   return (
     <div className="wl-screen">
@@ -788,7 +869,7 @@ export function WavelightBleep({
         <p>{PROTOCOL_INFO[protocol].desc}</p>
       </div>
 
-      {/* Live Blueprint Preview */}
+      {/* Live Blueprint Preview + Real-Pod Tap Check */}
       <TrackCanvas
         layout={layout}
         nodes={previewNodes}
@@ -799,6 +880,14 @@ export function WavelightBleep({
         live={false}
         holding={false}
         usedMeasured={!!measured}
+        flashedPodId={tapCheck?.podId || null}
+        footerTone={tapCheck ? 'ok' : undefined}
+        footerNote={
+          tapCheck
+            ? `✓ Pod ${tapCheck.slot} tap OK · ${tapCheck.tested.length} of ${effectivePods} tested`
+            : 'Tap any pod now to test · Green = target · Cyan = pacer'
+        }
+        onTapPod={virtual ? (id) => podManager.simulateTap(id) : undefined}
       />
 
       {/* Protocol Selector */}
@@ -979,13 +1068,26 @@ export function WavelightBleep({
       )}
 
       <div className="wl-actions">
-        <button className="wl-btn-go" onClick={() => void startTest(true)}>
-          Start now
-        </button>
-        {layout !== 'single_wall' && layout !== 'multi_runner' && connectedCount >= 2 && (
-          <button className="wl-btn-line" onClick={() => void startTest(false)}>
-            Walk &amp; tap order
-          </button>
+        {needsWalkFirst ? (
+          <>
+            <button className="wl-btn-go" onClick={() => void startTest(false)}>
+              Walk &amp; tap order
+            </button>
+            <button className="wl-btn-line" onClick={() => void startTest(true)}>
+              Quick start
+            </button>
+          </>
+        ) : (
+          <>
+            <button className="wl-btn-go" onClick={() => void startTest(true)}>
+              Start now
+            </button>
+            {layout !== 'single_wall' && layout !== 'multi_runner' && connectedCount >= 2 && (
+              <button className="wl-btn-line" onClick={() => void startTest(false)}>
+                {walked ? 'Re-order pods' : 'Walk & tap order'}
+              </button>
+            )}
+          </>
         )}
       </div>
     </div>

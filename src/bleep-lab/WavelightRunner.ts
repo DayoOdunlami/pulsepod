@@ -44,6 +44,14 @@ export interface LivePodNode {
   runnerName?: string;
 }
 
+export interface TapFeedback {
+  podId: string;
+  slot: number;
+  ok: boolean;
+  message: string;
+  at: number;
+}
+
 export interface WavelightLiveState {
   phase: WavelightPhase;
   config: WavelightConfig;
@@ -83,6 +91,8 @@ export interface WavelightLiveState {
   standings: RunnerStanding[];
   /** Latest spoken/visual announcement banner. */
   cue: string;
+  /** Live confirmation for every physical pod tap (target hit OR wrong pod). */
+  lastTapFeedback: TapFeedback | null;
   /** Final result once phase === 'finished'. */
   result: WavelightResult | null;
   /** Standard Lumo SessionRecord built at finish for History persistence. */
@@ -94,7 +104,6 @@ type VoiceFn = (text: string) => void;
 
 const GRACE_MS = 300;
 const DIM_BLUE: RGB = { r: 0, g: 35, b: 145 };
-const DIM_VIOLET: RGB = { r: 58, g: 12, b: 120 };
 
 interface RunnerInternal {
   id: string;
@@ -138,10 +147,13 @@ export class WavelightRunner {
   private athletes: AthleteProfile[] = [];
   private measuredRoom: Layout | null = null;
   private orderedPodIds: string[] = [];
+  private savedWalkOrder: string[] = [];
   private fractions: number[] = [];
   private usedMeasuredPositions = false;
   private presentPods = new Set<string>();
   private droppedPods = 0;
+  /** Per-pod BLE LED diff cache: prevents redundant GATT writes that reset tap arming on Android. */
+  private podLedCache = new Map<string, string>();
 
   private scheduleSteps: ShuttleStep[] = [];
   private stepCursor = -1;
@@ -173,6 +185,39 @@ export class WavelightRunner {
     this.state = this.initialState(this.config);
   }
 
+  hasWalkedOrder(connectedIds: string[], count: number): boolean {
+    return (
+      this.savedWalkOrder.length === count &&
+      this.savedWalkOrder.every((id) => connectedIds.includes(id))
+    );
+  }
+
+  getSavedWalkOrder(): string[] {
+    return [...this.savedWalkOrder];
+  }
+
+  private writePodLed(
+    podId: string,
+    colorId: PodColorId | null,
+    rgb: RGB | null,
+    autoOff: boolean
+  ): void {
+    if (!this.presentPods.has(podId)) return;
+    const key = colorId && rgb ? `${colorId}:${rgb.r},${rgb.g},${rgb.b}:${autoOff ? 1 : 0}` : 'off';
+    if (this.podLedCache.get(podId) === key) return;
+    this.podLedCache.set(podId, key);
+    if (colorId && rgb) {
+      void this.manager.setColor(podId, rgb, colorId, autoOff);
+    } else {
+      void this.manager.turnOff(podId);
+    }
+  }
+
+  private clearAllPodLeds(): void {
+    this.podLedCache.clear();
+    void this.manager.turnOffAll();
+  }
+
   private initialState(config: WavelightConfig): WavelightLiveState {
     return {
       phase: 'idle',
@@ -196,6 +241,7 @@ export class WavelightRunner {
       nodes: [],
       standings: [],
       cue: '',
+      lastTapFeedback: null,
       result: null,
       sessionRecord: null,
     };
@@ -315,7 +361,10 @@ export class WavelightRunner {
     }
 
     if (podCount === 1 || opts.quickOrder) {
-      this.orderedPodIds = connected.slice(0, podCount).map((p) => p.id);
+      const connectedIds = connected.map((p) => p.id);
+      this.orderedPodIds = this.hasWalkedOrder(connectedIds, podCount)
+        ? [...this.savedWalkOrder]
+        : connected.slice(0, podCount).map((p) => p.id);
       this.finaliseGeometry();
       if (opts.autoStart) {
         this.launchCountdown();
@@ -326,12 +375,13 @@ export class WavelightRunner {
     }
 
     // Walk-to-assign: light all connected pods white and invite taps in spatial order
+    this.podLedCache.clear();
     this.state.phase = 'assign';
     this.state.assignLeft = podCount;
     this.state.assignPrompt = 'Tap your Start pod';
     this.state.cue = 'Tap Start pod first, then along the lane';
     for (const p of connected) {
-      void this.manager.setColor(p.id, POD_COLORS.white.rgb, 'white', true);
+      this.writePodLed(p.id, 'white', POD_COLORS.white.rgb, true);
     }
     this.speak('Tap your start pod');
     this.emit();
@@ -390,18 +440,18 @@ export class WavelightRunner {
   private enterReady(): void {
     this.state.phase = 'ready';
     this.state.assignLeft = 0;
-    void this.manager.turnOffAll();
+    this.clearAllPodLeds();
 
     if (this.config.layout === 'multi_runner') {
       for (const r of this.runners) {
         const rgb = POD_COLORS[r.colour].rgb;
-        for (const pid of r.podIds) void this.manager.setColor(pid, rgb, r.colour, true);
+        for (const pid of r.podIds) this.writePodLed(pid, r.colour, rgb, true);
       }
       this.state.cue = 'Everyone on your colour. Tap any pod or press Go';
       this.speak('Line up on your colours. Tap any pod to begin');
     } else {
       const startId = this.orderedPodIds[0];
-      if (startId) void this.manager.setColor(startId, POD_COLORS.green.rgb, 'green', true);
+      if (startId) this.writePodLed(startId, 'green', POD_COLORS.green.rgb, true);
       this.state.cue = 'Stand at Start. Tap green pod or press Go';
       this.speak('Tap your start pod when ready');
     }
@@ -413,7 +463,7 @@ export class WavelightRunner {
     if (this.state.phase !== 'ready' && this.state.phase !== 'assign' && this.state.phase !== 'idle') return;
     if (this.orderedPodIds.length === 0) return;
     if (this.state.phase === 'assign') this.useCurrentOrder();
-    void this.manager.turnOffAll();
+    this.clearAllPodLeds();
     this.startedAtWall = Date.now();
     this.state.phase = 'countdown';
     this.state.countdown = 3;
@@ -686,7 +736,7 @@ export class WavelightRunner {
 
     // All pods breathe calm blue during Yo-Yo recovery
     for (const pid of this.orderedPodIds) {
-      if (this.presentPods.has(pid)) void this.manager.setColor(pid, DIM_BLUE, 'blue', false);
+      this.writePodLed(pid, 'blue', DIM_BLUE, false);
     }
 
     // 3-2-1 lead-in before next Yo-Yo bout
@@ -857,24 +907,27 @@ export class WavelightRunner {
         continue;
       }
       if (r.holding) {
-        for (const pid of r.podIds) void this.manager.setColor(pid, DIM_BLUE, 'blue', false);
+        for (const pid of r.podIds) this.writePodLed(pid, 'blue', DIM_BLUE, false);
         continue;
       }
       const targetId = r.podIds.length > 1 ? r.podIds[(r.runsDone + 1) % 2 === 1 ? 1 : 0] : r.podIds[0];
       for (const pid of r.podIds) {
         if (pid === targetId) {
           const col: PodColorId = r.strikes > 0 ? 'red' : r.colour;
-          void this.manager.setColor(pid, POD_COLORS[col].rgb, col, true);
+          this.writePodLed(pid, col, POD_COLORS[col].rgb, true);
         } else {
-          void this.manager.setColor(pid, DIM_BLUE, 'blue', false);
+          this.writePodLed(pid, 'blue', DIM_BLUE, false);
         }
       }
     }
   }
 
   /**
-   * Bidirectional Wavelight LED choreography across all pods in the room.
-   * Only sends BLE writes when a pod's visual state actually changes (keeping BLE bandwidth crisp!).
+   * Crystal-clear 2-colour Runway Wavelight choreography with per-pod BLE diff caching.
+   * - Your destination pod is ALWAYS unmistakable bright GREEN (AMBER last 1.5s, RED on Strike 1),
+   *   written ONCE when armed so Android BLE never floods or resets its hardware tap window.
+   * - In 'rabbit' mode, ONLY the 1 active pace pod glows bright CYAN moving toward your destination,
+   *   while other middle pods stay OFF so you never confuse pacer pods with your destination.
    */
   private syncWavelightLeds(
     rabbitPos: number,
@@ -889,7 +942,7 @@ export class WavelightRunner {
       if (this.lastPhaseLit !== 'hold') {
         this.lastPhaseLit = 'hold';
         for (const pid of this.orderedPodIds) {
-          if (this.presentPods.has(pid)) void this.manager.setColor(pid, DIM_BLUE, 'blue', false);
+          this.writePodLed(pid, 'blue', DIM_BLUE, false);
         }
       }
       return;
@@ -922,45 +975,41 @@ export class WavelightRunner {
 
       if (this.config.pacerStyle === 'gates') {
         if (isTarget) {
-          void this.manager.setColor(pid, POD_COLORS[gateColor].rgb, gateColor, true);
+          this.writePodLed(pid, gateColor, POD_COLORS[gateColor].rgb, true);
         } else {
-          void this.manager.turnOff(pid);
+          this.writePodLed(pid, null, null, false);
         }
         continue;
       }
 
       if (isTarget) {
-        // Target gate pod always stays tappable and unmistakably readable
-        void this.manager.setColor(pid, POD_COLORS[gateColor].rgb, gateColor, true);
+        // Target gate pod stays unmistakably bright GREEN (or AMBER/RED) and is written ONCE via podLedCache
+        this.writePodLed(pid, gateColor, POD_COLORS[gateColor].rgb, true);
         continue;
       }
 
       if (this.config.pacerStyle === 'rabbit') {
         if (i === closestIdx) {
-          // Bright Wavelight Rabbit beacon!
-          void this.manager.setColor(pid, POD_COLORS.cyan.rgb, 'cyan', false);
+          // Single unmistakable CYAN pace rabbit moving toward the green destination
+          this.writePodLed(pid, 'cyan', POD_COLORS.cyan.rgb, false);
+        } else {
+          // Keep other non-target pods OFF so the green destination & cyan rabbit pop unmistakably
+          this.writePodLed(pid, null, null, false);
+        }
+      } else {
+        // 'wave' style: passed pods hold calm blue, active rabbit cyan, ahead stay off
+        if (i === closestIdx) {
+          this.writePodLed(pid, 'cyan', POD_COLORS.cyan.rgb, false);
         } else {
           const passed =
             direction === 'back'
               ? (this.fractions[i] ?? 0) > rabbitPos
               : (this.fractions[i] ?? 0) < rabbitPos;
           if (passed) {
-            void this.manager.setColor(pid, direction === 'back' ? DIM_VIOLET : DIM_BLUE, direction === 'back' ? 'violet' : 'blue', false);
+            this.writePodLed(pid, 'blue', DIM_BLUE, false);
           } else {
-            void this.manager.setColor(pid, POD_COLORS.green.rgb, 'green', false);
+            this.writePodLed(pid, null, null, false);
           }
-        }
-      } else {
-        // 'wave' style: fills cyan behind rabbit outbound, sweeps amber home
-        const passed =
-          direction === 'back'
-            ? (this.fractions[i] ?? 0) >= rabbitPos
-            : (this.fractions[i] ?? 0) <= rabbitPos;
-        if (passed) {
-          const c: PodColorId = direction === 'back' ? 'amber' : 'cyan';
-          void this.manager.setColor(pid, POD_COLORS[c].rgb, c, false);
-        } else {
-          void this.manager.setColor(pid, POD_COLORS.green.rgb, 'green', false);
         }
       }
     }
@@ -971,8 +1020,8 @@ export class WavelightRunner {
     const targetId = this.targetPodForRun(nextRun);
     for (const pid of this.orderedPodIds) {
       if (!this.presentPods.has(pid)) continue;
-      if (pid === targetId) void this.manager.setColor(pid, POD_COLORS.cyan.rgb, 'cyan', true);
-      else void this.manager.turnOff(pid);
+      if (pid === targetId) this.writePodLed(pid, 'cyan', POD_COLORS.cyan.rgb, true);
+      else this.writePodLed(pid, null, null, false);
     }
   }
 
@@ -996,15 +1045,27 @@ export class WavelightRunner {
 
   private handleTap(ev: PodTapEvent): void {
     const now = performance.now();
+    // Hardware autoOff turns a lit target pod dark on tap, so invalidate its LED cache entry immediately.
+    this.podLedCache.delete(ev.podId);
+    const tappedPod = this.manager.getPods().find((p) => p.id === ev.podId);
+    const tappedSlot = tappedPod?.slot ?? Math.max(1, this.orderedPodIds.indexOf(ev.podId) + 1);
 
     // 1. Walk-to-assign phase
     if (this.state.phase === 'assign') {
       if (this.orderedPodIds.includes(ev.podId)) return;
       this.orderedPodIds.push(ev.podId);
       wavelightAudio.tapConfirm(this.config.soundEnabled);
-      void this.manager.setColor(ev.podId, POD_COLORS.green.rgb, 'green', false);
+      this.writePodLed(ev.podId, 'green', POD_COLORS.green.rgb, false);
+      this.state.lastTapFeedback = {
+        podId: ev.podId,
+        slot: tappedSlot,
+        ok: true,
+        message: `Pod ${tappedSlot} locked (#${this.orderedPodIds.length})`,
+        at: now,
+      };
       const left = this.config.podCount - this.orderedPodIds.length;
       if (left <= 0) {
+        this.savedWalkOrder = [...this.orderedPodIds];
         this.finaliseGeometry();
         this.enterReady();
       } else {
@@ -1028,7 +1089,24 @@ export class WavelightRunner {
         ev.podId === this.orderedPodIds[0]
       ) {
         wavelightAudio.tapConfirm(this.config.soundEnabled);
+        this.state.lastTapFeedback = {
+          podId: ev.podId,
+          slot: tappedSlot,
+          ok: true,
+          message: `Pod ${tappedSlot} hit · Starting!`,
+          at: now,
+        };
         this.launchCountdown();
+      } else {
+        const startPod = this.manager.getPods().find((p) => p.id === this.orderedPodIds[0]);
+        this.state.lastTapFeedback = {
+          podId: ev.podId,
+          slot: tappedSlot,
+          ok: false,
+          message: `Tapped P${tappedSlot} · Tap green Start pod P${startPod?.slot ?? 1}`,
+          at: now,
+        };
+        this.emit();
       }
       return;
     }
@@ -1036,13 +1114,31 @@ export class WavelightRunner {
     // 3. Auto-learn calibration phase
     if (this.state.phase === 'calibrating') {
       const expected = this.targetPodForRun(this.calibrationTimes.length + 1);
-      if (ev.podId !== expected) return;
+      if (ev.podId !== expected) {
+        const expPod = this.manager.getPods().find((p) => p.id === expected);
+        this.state.lastTapFeedback = {
+          podId: ev.podId,
+          slot: tappedSlot,
+          ok: false,
+          message: `Tapped P${tappedSlot} · Tap cyan pod P${expPod?.slot ?? 1}`,
+          at: now,
+        };
+        this.emit();
+        return;
+      }
       // Wobble filter: at least 900ms between calibration runs
       if (now - this.lastTapAt < 900) return;
       this.calibrationTimes.push(now);
       this.lastTapAt = now;
       wavelightAudio.tapConfirm(this.config.soundEnabled);
       this.state.calibrationRuns = this.calibrationTimes.length;
+      this.state.lastTapFeedback = {
+        podId: ev.podId,
+        slot: tappedSlot,
+        ok: true,
+        message: `Pod ${tappedSlot} registered (${this.calibrationTimes.length}/4)`,
+        at: now,
+      };
       if (this.calibrationTimes.length >= 4) {
         // Drop first standing-start run, average runs 2..4
         const avgRunMs = (this.calibrationTimes[3] - this.calibrationTimes[0]) / 3;
@@ -1084,6 +1180,13 @@ export class WavelightRunner {
       r.runsDone = Math.min(owed, r.runsDone + stepIncrement);
       r.lastTapAt = now;
       wavelightAudio.tapConfirm(this.config.soundEnabled);
+      this.state.lastTapFeedback = {
+        podId: ev.podId,
+        slot: tappedSlot,
+        ok: true,
+        message: `${r.name} tapped P${tappedSlot}`,
+        at: now,
+      };
       if (r.runsDone >= owed) {
         r.holding = true;
         r.lastSpareMs = Math.round(this.windowEndMs - now);
@@ -1102,9 +1205,41 @@ export class WavelightRunner {
     }
 
     // 5. Solo tap handling
-    if (this.state.holding) return;
-    const targetId = this.targetPodForRun(this.runsDone + 1);
-    if (ev.podId !== targetId) return;
+    const owed = this.runsOwedThrough(this.stepCursor);
+    if (this.state.holding) {
+      this.state.lastTapFeedback = {
+        podId: ev.podId,
+        slot: tappedSlot,
+        ok: true,
+        message: `P${tappedSlot} ready · Wait for beep`,
+        at: now,
+      };
+      this.emit();
+      return;
+    }
+
+    const expectedId = this.targetPodForRun(this.runsDone + 1);
+    const currentEndId = this.targetPodForRun(owed);
+    // Phase self-healing: if carrying a warning strike after missing a far-end tap, tapping the current shuttle's true destination pod resyncs cleanly.
+    const selfHeal =
+      this.config.layout === 'both_ends' &&
+      this.state.strikes > 0 &&
+      ev.podId === currentEndId &&
+      ev.podId !== expectedId;
+
+    if (ev.podId !== expectedId && !selfHeal) {
+      const wantPod = this.manager.getPods().find((p) => p.id === expectedId);
+      const wantSlot = wantPod?.slot ?? Math.max(1, this.orderedPodIds.indexOf(expectedId ?? '') + 1);
+      this.state.lastTapFeedback = {
+        podId: ev.podId,
+        slot: tappedSlot,
+        ok: false,
+        message: `Hit P${tappedSlot} · Tap glowing green P${wantSlot}`,
+        at: now,
+      };
+      this.emit();
+      return;
+    }
 
     // Smart refractory wobble filter: prevents hand resting on pod or wall vibration double-count
     const singlePodTap =
@@ -1112,31 +1247,40 @@ export class WavelightRunner {
       this.config.layout === 'start_only' ||
       this.config.layout === 'perimeter_loop';
     const minGap = singlePodTap
-      ? Math.max(850, (step.durationMs / Math.max(1, step.runsInBeep)) * 0.45)
-      : 300;
+      ? Math.max(800, (step.durationMs / Math.max(1, step.runsInBeep)) * 0.4)
+      : 280;
     if (now - this.lastTapAt < minGap) return;
 
     const tookMs = Math.max(1, Math.round(now - this.lastTapAt));
     this.lastTapAt = now;
-    const podObj = this.manager.getPods().find((p) => p.id === ev.podId);
-    const owed = this.runsOwedThrough(this.stepCursor);
 
-    // Advance run counter (2 runs for single-end out-and-back; 1 for both-ends or loop)
-    const increment =
-      this.config.layout === 'single_wall' || this.config.layout === 'start_only'
-        ? Math.min(2, Math.max(1, owed - this.runsDone))
-        : 1;
-    this.runsDone += increment;
+    if (selfHeal) {
+      this.runsDone = owed;
+    } else {
+      // Advance run counter (2 runs for single-end out-and-back; 1 for both-ends or loop)
+      const increment =
+        this.config.layout === 'single_wall' || this.config.layout === 'start_only'
+          ? Math.min(2, Math.max(1, owed - this.runsDone))
+          : 1;
+      this.runsDone += increment;
+    }
 
-    // Crisp confirmation flash on pod
+    // Crisp confirmation flash & visual feedback
     wavelightAudio.tapConfirm(this.config.soundEnabled);
-    if (podObj) {
+    this.state.lastTapFeedback = {
+      podId: ev.podId,
+      slot: tappedSlot,
+      ok: true,
+      message: `✓ Pod ${tappedSlot} registered`,
+      at: now,
+    };
+    if (tappedPod) {
       this.hits.push({
         id: `wl-${Date.now()}-${this.hits.length}`,
         round: step.level,
-        podId: podObj.id,
-        podSlot: podObj.slot,
-        podName: podObj.name,
+        podId: tappedPod.id,
+        podSlot: tappedPod.slot,
+        podName: tappedPod.name,
         colorId: 'green',
         outcome: 'hit',
         reactionMs: tookMs,
@@ -1164,8 +1308,8 @@ export class WavelightRunner {
           windowMs: step.durationMs,
         });
       }
-      // Flash white confirmation briefly, then hold dim blue
-      void this.manager.setColor(ev.podId, POD_COLORS.white.rgb, 'white', false);
+      // Flash white confirmation briefly, then settle into calm blue hold
+      this.writePodLed(ev.podId, 'white', POD_COLORS.white.rgb, false);
       this.after(160, () => {
         if (this.state.phase === 'running' && this.state.holding) {
           this.lastPhaseLit = '';
@@ -1362,6 +1506,7 @@ export class WavelightRunner {
     this.unsubTap = null;
     this.unsubPods?.();
     this.unsubPods = null;
+    this.podLedCache.clear();
     if (turnOffPods) void this.manager.turnOffAll();
   }
 }
