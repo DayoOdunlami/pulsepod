@@ -14,7 +14,7 @@ Bleep test, in Train. Any room from 4 to 20 metres, or no distance at all.
 
 Left for later, on purpose:
 
-- Bleep test for two people at once. A pod can't tell who hit it, so it needs a pod each at both ends.
+- Bleep test, pacer lights and several people at once. Both are Dayo's, 29 December. See below.
 - An estimate of VO2 max from the bleep test, once the published formula has been read properly.
 - Reading a Concept2 SkiErg or rower straight over Bluetooth. Until then: ErgData, or a photo of the end screen.
 - Fair play covers games played in turns. Head to head and Tug of war still go on raw hits, so a head start for small children is the next step.
@@ -22,6 +22,29 @@ Left for later, on purpose:
 - Quiz pods: two people racing for the same answer, and reading ages for the spelling lists.
 
 What the pods can and can't do is in `PODS.md`.
+
+### Bleep test: pacer lights
+
+Spare pods stand in a line between the two ends. Each lights at the moment you should be passing it, so you can see mid run if you are behind. You run past them, no hitting. For now the spares keep showing how far through the level you are.
+
+To work out: the order they stand in (hit them in turn while walking the line once), and that with two spares they mark a third and two thirds of the way. Smallest test: two ends and two spares over 10 metres. Can he see them while running?
+
+### Bleep test: several people at once
+
+A pod can't tell who hit it, so everyone running at the same time needs a pod of their own, in their own colour. Lumo picks the best setup for the people and pods there are, and says it in one line. One choice on the page changes it.
+
+| Setup | Pods needed | With 4 pods | What is checked |
+| --- | --- | --- | --- |
+| A lane each | 2 a person | 2 people | Both ends |
+| One pod each, and a line or wall at the far end | 1 a person | Up to 4 people | The pod end only |
+| Take turns on the same pods | 1 or 2 | Any number | As now. This works today |
+
+- Lumo's pick: a lane each if there are enough pods, then one each, then turns.
+- Setting up: it calls each name, and that person hits their pod, or both of their ends. No numbers to match.
+- One beep for everyone. Miss two in a row and you are out, your pods go dark, and the rest carry on. Last one running wins, and everyone keeps their own level.
+- One each and a lane each are different tests, so they keep separate records.
+
+Smallest test: two people, one pod each, in 10 metres. Do they get in each other's way?
 
 ## Parked
 
