@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AthleteProfile } from '../domain/drills';
 import { POD_COLORS, type PodColorId } from '../ble/protocol';
-import { coloursFor, freeGuest, isGuest, PLAYER_COLOURS } from '../domain/people';
+import { coloursFor, freeGuest, GUESTS, isGuest, PLAYER_COLOURS } from '../domain/people';
 import type { Side } from '../domain/sides';
 import { AGES, COLOUR, type Age } from '../domain/questions';
 import { addAthlete, renameAthlete, changeAthlete, unusedMe } from '../storage/store';
@@ -20,34 +20,46 @@ function paint(here: AthleteProfile[], id: string, to: PodColorId): AthleteProfi
 
 /** `here` is who was picked. `playing` is who is in this game, which can include a guest making up the numbers. */
 export interface Crew { all: AthleteProfile[]; here: AthleteProfile[]; playing?: AthleteProfile[]; setHere: (ids: string[]) => void; setAll: (a: AthleteProfile[]) => void; redraw: () => void; sides?: Side[] | null }
-/** Two rows in every game: who is playing and who is not. Tap a name and it moves to the other row. Edit is for names, colours, ages and teams. */
-export function WhoRow({ all, here: picked, playing: here = picked, setHere, setAll, redraw, sides }: Crew) {
-  const [edit, setEdit] = useState(''), [stay, setStay] = useState(''), row = useRef<HTMLDivElement>(null), last = useRef(''), ids = here.map((p) => p.id), real = picked.map((p) => p.id), cols = coloursFor(here), who = here.find((p) => p.id === edit), at = who ? ids.indexOf(who.id) : -1;
+/**
+ * Everyone, one under another. The button on the right puts them in or takes them out. Tapping the person opens their name, colour and age
+ * right there, and each change is kept as it is made. Nobody changes place when they join, so the list never jumps under a thumb.
+ */
+export function WhoList({ all, here: picked, playing: here = picked, setHere, setAll, redraw, sides }: Crew) {
+  const [open, setOpen] = useState(''), [stay, setStay] = useState(''), box = useRef<HTMLDivElement>(null), ids = here.map((p) => p.id), real = picked.map((p) => p.id), cols = coloursFor(here), free = freeGuest(picked);
+  const guests = GUESTS.filter((g) => ids.includes(g.id)).map((g) => here.find((h) => h.id === g.id)!), list = [...all, ...guests];
   const side = (i: number) => sides?.findIndex((x) => x.seats.includes(i)) ?? -1, shade = (i: number) => (sides ? sides[side(i)]?.colour ?? cols[i] : cols[i]);
-  useEffect(() => { if (last.current) row.current?.querySelector(`[data-id="${last.current}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); last.current = ''; }, [ids.join()]);
-  const join = (id: string) => { setStay(''); last.current = id; setHere([...real, id]); }, free = freeGuest(picked), rest = all.filter((p) => !ids.includes(p.id));
-  const leave = (p: AthleteProfile) => { if (!real.includes(p.id)) return setStay('This game needs two, so a guest fills in'); if (real.length < 2) return setStay(`Add someone else first, then ${p.name} can sit out`); setStay(''); setHere(real.filter((i) => i !== p.id)); };
+  useEffect(() => { if (open) box.current?.querySelector(`[data-id="${open}"]`)?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'instant' : 'smooth' }); }, [open]);
+  const flip = (p: AthleteProfile) => {
+    if (!ids.includes(p.id)) { setStay(''); return setHere([...real, p.id]); }
+    if (!real.includes(p.id)) return setStay('This game needs two, so a guest fills in');
+    if (real.length < 2) return setStay(`Add someone else first, then ${p.name} can sit out`);
+    setStay(''); setHere(real.filter((i) => i !== p.id)); if (isGuest(p.id) && open === p.id) setOpen('');
+  };
   const changed = (a: AthleteProfile[] | null) => (a ? setAll(a) : redraw());
-  const nameless = who && (isGuest(who.id) || unusedMe() === who.id);
-  const name = (n: string) => {
-    if (!who || !n) return;
-    const known = all.find((p) => p.name.toLowerCase() === n.toLowerCase() && p.id !== who.id), swap = (id: string) => { last.current = id; setHere([...new Set(ids.map((i) => (i === who.id ? id : i)))]); setEdit(id); };
+  const rename = (who: AthleteProfile, n: string) => {
+    if (!n || n === who.name) return;
+    const known = all.find((p) => p.name.toLowerCase() === n.toLowerCase() && p.id !== who.id), swap = (id: string) => { setHere([...new Set((ids.includes(who.id) ? ids : real).map((i) => (i === who.id ? id : i)))]); setOpen(id); };
+    if (!isGuest(who.id)) { if (known) return setStay(`There is already a ${known.name}`); return setAll(renameAthlete(who.id, n)); }
     if (known) return swap(known.id);
-    if (!isGuest(who.id)) return setAll(renameAthlete(who.id, n));
     // The guest becomes a real person, and keeps the colour and age they had.
     const me = all.length === 1 && !ids.includes(all[0].id) ? unusedMe() : null, id = me ?? addAthlete(n).created.id; if (me) renameAthlete(me, n);
     setAll(changeAthlete(id, { age: who.age, colour: who.colour })); const { [who.id]: _c, ...guestColour } = settings.guestColour, { [who.id]: _a, ...guestAge } = settings.guestAge; keep({ guestColour, guestAge }); swap(id);
   };
   return (
-    <div className="players" role="group" aria-label="Who’s playing?">
-      {who && <div className="edit" role="group" aria-label={`Change ${who.name}`}>
-        <div>{nameless ? <form onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement)?.blur(); }}><input key={who.id} maxLength={16} placeholder={`${who.name}. Type a name`} aria-label={`Name for ${who.name}`} autoComplete="off" enterKeyHint="done" onBlur={(e) => name(e.target.value.trim())} /></form> : <b>{who.name}</b>}<button className="line" onClick={() => setEdit('')}>Done</button></div>
-        {!sides && <div className="swatches" role="group" aria-label="Colour">{PLAYER_COLOURS.map((c) => <button key={c} aria-label={COLOUR[c]} aria-pressed={cols[at] === c} style={{ background: POD_COLORS[c].hex }} onClick={() => changed(paint(here, who.id, c))} />)}</div>}
-        <div>{sides?.length === 2 && <button className="line" onClick={() => { const team = { ...settings.team }; here.forEach((p, i) => { team[p.id] = side(i) as 0 | 1; }); team[who.id] = side(at) ? 0 : 1; keep({ team }); redraw(); }} disabled={sides[side(at)].seats.length < 2}>To {sides[side(at) ? 0 : 1].name}</button>}
-          <select value={who.age ?? ''} aria-label={`Age of ${who.name}`} onChange={(e) => changed(age(who.id, e.target.value))}><option value="">Any age</option>{AGES.map(([a, n]) => <option key={a} value={a}>{n}</option>)}</select></div></div>}
-      <p><span aria-live="polite">{who ? 'Tap who to change' : stay || `Playing: ${here.length}`}</span>{!who && <button className="text" onClick={() => { setStay(''); setEdit(here.at(-1)!.id); }}>Edit</button>}</p>
-      <div className="names" ref={row}>{here.map((p, i) => <button key={p.id} data-id={p.id} aria-pressed="true" aria-expanded={who ? edit === p.id : undefined} aria-label={who ? `Change ${p.name}` : `${p.name} is playing. Take out`} onClick={() => (who ? setEdit(p.id) : leave(p))}><Dot c={shade(i)} />{p.name}{!who && real.includes(p.id) && <i aria-hidden="true">×</i>}</button>)}</div>
-      {!who && <><p>Not playing</p><div className="names"><button className="add" disabled={!free} aria-label="Add a guest" onClick={() => free && join(free.id)}><i aria-hidden="true">+</i>Guest</button>{rest.map((p) => <button key={p.id} data-id={p.id} aria-label={`${p.name} is not playing. Add`} onClick={() => join(p.id)}><i aria-hidden="true">+</i>{p.name}</button>)}</div></>}</div>);
+    <div className="crew" role="group" aria-label="Who’s playing?" ref={box}>
+      <p><b aria-live="polite">{stay || `${here.length} playing`}</b><button className="text" disabled={!free} aria-label="Add a guest" onClick={() => { if (free) { setStay(''); setHere([...real, free.id]); } }}>+ Guest</button></p>
+      <ul>{list.map((p) => { const at = ids.indexOf(p.id), on = at >= 0, mine = open === p.id; return (
+        <li key={p.id} data-id={p.id} data-in={on || undefined}>
+          <div><button className="person" aria-expanded={mine} aria-label={`${p.name}. Change name, colour or age`} onClick={() => setOpen(mine ? '' : p.id)}>
+            <i className="seat" style={on ? { background: POD_COLORS[shade(at)].hex } : undefined}>{on && here.length > 1 ? at + 1 : ''}</i><span>{p.name}{p.age && <small>{AGES.find((x) => x[0] === p.age)![1]}</small>}</span><i className="chev" aria-hidden="true" /></button>
+            <button className="inout" role="switch" aria-checked={on} aria-label={`${p.name} is playing`} onClick={() => flip(p)}>{on ? 'Playing' : 'Add'}</button></div>
+          {mine && <div className="about">
+            <form onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement)?.blur(); }}><input key={p.id} maxLength={16} defaultValue={isGuest(p.id) ? '' : p.name} placeholder="Type a name" aria-label={`Name for ${p.name}`} autoComplete="off" enterKeyHint="done" onBlur={(e) => rename(p, e.target.value.trim())} /></form>
+            {!(sides && on) && <div className="swatches" role="group" aria-label="Colour">{PLAYER_COLOURS.map((c) => <button key={c} aria-label={COLOUR[c]} aria-pressed={on ? cols[at] === c : p.colour === c} style={{ background: POD_COLORS[c].hex }} onClick={() => changed(on ? paint(here, p.id, c) : changeAthlete(p.id, { colour: c }))} />)}</div>}
+            {sides?.length === 2 && on && <button className="line" onClick={() => { const team = { ...settings.team }; here.forEach((q, i) => { team[q.id] = side(i) as 0 | 1; }); team[p.id] = side(at) ? 0 : 1; keep({ team }); redraw(); }} disabled={sides[side(at)].seats.length < 2}>Move to {sides[side(at) ? 0 : 1].name}</button>}
+            <div className="agepick" role="group" aria-label="Age, for the quiz">{AGES.map(([a, n]) => <button key={a} aria-pressed={p.age === a} onClick={() => changed(age(p.id, p.age === a ? '' : a))}>{n}</button>)}</div>
+          </div>}
+        </li>); })}</ul></div>);
 }
 
 export function AddName({ all, here, setHere, setAll }: People & { setAll: (a: AthleteProfile[]) => void }) {

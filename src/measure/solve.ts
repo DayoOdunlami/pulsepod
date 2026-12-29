@@ -37,6 +37,7 @@ export class RoomSolver {
 
   /** Which pinned pods are being kept alight, so their light can be used again as he walks. */
   setLit(ids: string[]) { this.lit = new Set(ids); }
+  get litNow(): ReadonlySet<string> { return this.lit; }
 
   frame(ev: CameraFrameEvent) {
     if (ev.tracking !== 'tracking' || !ev.camera) return;

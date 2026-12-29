@@ -11,7 +11,7 @@ export function dials(d: DrillConfig, people: number, pods: number): Dial[] {
   const m = d.mode, out: Dial[] = [], add = <T,>(key: string, label: string, now: T, options: [T, string][], set: (v: T) => Partial<DrillConfig>, note?: string) => { out.push({ key, label, now, options, set: set as Dial['set'], note }); };
   const quiz = d.quiz ?? { kind: 'mix' as const };
   if (m === 'versus_2p') {
-    if (people > 2 && people < 5) add('teams', 'Play as', !!d.teams, [[false, 'Solo'], [true, 'Teams']], (teams) => ({ teams }), d.teams ? 'Press Edit by the players to swap someone over.' : 'Everyone chases their own colour.');
+    if (people > 2 && people < 5) add('teams', 'Play as', !!d.teams, [[false, 'Solo'], [true, 'Teams']], (teams) => ({ teams }), d.teams ? 'Tap a player to move them across.' : 'Everyone chases their own colour.');
     add<'most' | 'first'>('win', 'Win by', d.win ?? 'most', [['most', 'Most hits'], ['first', 'First hit']], (win) => (win === 'first' ? { win, endCondition: 'hits', targetHits: 10 } : { win, endCondition: 'time' }), d.win === 'first' ? 'All the colours light together. First to hit theirs gets the point, and the rest go dark.' : 'Your colour is always lit somewhere. Hit it, and find the next.');
     if (d.win === 'first') add('to', 'Play to', d.targetHits, nums(5, 10, 20), (targetHits) => ({ targetHits }));
   }
@@ -23,7 +23,7 @@ export function dials(d: DrillConfig, people: number, pods: number): Dial[] {
   if (m === 'quiz_pods') {
     add<typeof quiz.kind>('ask', 'Ask about', quiz.kind, [['mix', 'A mix'], ['know', 'General knowledge'], ['times', 'Times tables'], ['sums', 'Adding'], ['spelling', 'Spelling'], ['own', 'Our own']], (kind) => ({ quiz: { ...quiz, kind } }), quiz.kind === 'own' ? 'Type your questions under More.' : quiz.kind === 'mix' ? 'Colours and animals for little ones, up to general knowledge for grown ups, with a bit of maths.' : ['times', 'sums', 'spelling'].includes(quiz.kind) ? 'Choose which ones under More.' : undefined);
     add('how', 'You play', !!quiz.together, [[false, 'In turns'], [true, 'All together']], (together) => ({ quiz: { ...quiz, together } }), quiz.together ? 'One go for the whole team, and one score.' : 'Everyone gets a go of their own, and the most right wins.');
-    if (quiz.kind === 'mix' || quiz.kind === 'know') add('age', 'Level', quiz.age ?? '', [['', quiz.together ? 'Youngest' : 'Own age'], ...AGES], (age) => ({ quiz: { ...quiz, age: (age || undefined) as typeof quiz.age } }), 'Press Edit by the players to set ages.');
+    if (quiz.kind === 'mix' || quiz.kind === 'know') add('age', 'Level', quiz.age ?? '', [['', quiz.together ? 'Youngest' : 'Own age'], ...AGES], (age) => ({ quiz: { ...quiz, age: (age || undefined) as typeof quiz.age } }), 'Tap a player to set their age.');
     add('count', 'Questions', d.targetHits, nums(5, 10, 20), (targetHits) => ({ targetHits }));
   }
   if (m === 'hot_potato') add<NonNullable<DrillConfig['potato']>>('lights', 'Lights', d.potato ?? 'heat', [['heat', 'Heats up'], ['own', 'Your own colours'], ['blind', 'No warning']], (potato) => ({ potato }), d.potato === 'own' ? 'Each pod lights in the colour of whoever looks after it. Listen for the ticking to speed up.' : d.potato === 'blind' ? 'One colour and a steady tick. The first you know is the flash.' : 'Blue, then amber, then red as it gets close to blowing.');

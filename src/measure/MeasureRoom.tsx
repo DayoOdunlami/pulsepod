@@ -13,7 +13,9 @@ import {
   type MeasureSessionHandle,
 } from './bridge';
 import { sendRecording, type SweepLog } from './recording';
-import { buildLayout, formatMetresHonest, layoutSpanMetres } from './geometry';
+import { onLights, tapInPicture, type Shift } from './place';
+import { MOST, StillSweep, sureFromOneSpot } from './still';
+import { buildLayout, formatMetresHonest, gapText, layoutSpanMetres } from './geometry';
 import { RoomMap } from './RoomMap';
 import { RoomSolver } from './solve';
 import { FLASH_STEPS_MS, PodFlashMatcher } from './pattern';
@@ -71,6 +73,9 @@ function defaultRoomName(): string {
   return `${day} room`;
 }
 
+/** The camera picture is the whole screen. This is its width as a share of its height. */
+const wide = () => window.innerWidth / Math.max(1, window.innerHeight);
+
 export function MeasureRoom({ pods, onDone, onCancel: cancelled }: MeasureRoomProps): React.JSX.Element {
   // The parent draws again on every flash. A new onCancel each time must not restart the camera.
   const cancelRef = useRef(cancelled);
@@ -107,6 +112,14 @@ export function MeasureRoom({ pods, onDone, onCancel: cancelled }: MeasureRoomPr
   const lockingRef = useRef(false);
   const solverRef = useRef(new RoomSolver());
   const solvedAtRef = useRef(0);
+  const shiftsRef = useRef(new Map<string, Shift>());
+  /** Holding still, with every pod in one picture. Null while walking round. */
+  const stillRef = useRef<StillSweep | null>(null);
+  const darkRef = useRef<string | null>(null);
+  const camRef = useRef<Vec3 | null>(null);
+  const [still, setStill] = useState<{ stage: string; seen: number; steady: boolean; missed: number | null } | null>(null);
+  /** Rings on the lights while it works out which is which. */
+  const [marks, setMarks] = useState<{ key: string; u: number; v: number; slot?: number }[]>([]);
   /** The last lap: every pod alight at once, so each is checked against the others. */
   const [over, setOver] = useState(false);
   const overRef = useRef<{ since: number; seen: Map<string, number>; turn: number } | null>(null);
@@ -180,7 +193,11 @@ export function MeasureRoom({ pods, onDone, onCancel: cancelled }: MeasureRoomPr
 
   const finishSweep = useCallback(
     async (found: PinnedRawPod[]) => {
-      const finalPinned = settle(found);
+      const cam = camRef.current, oneSpot = !!stillRef.current;
+      const finalPinned = settle(found).map((p) => (oneSpot && cam ? { ...p, sureCm: sureFromOneSpot(p.sureCm, Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z)) } : p));
+      stillRef.current = null;
+      setStill(null);
+      setMarks([]);
       overRef.current = null;
       setOver(false);
       await cleanupHardware();
@@ -202,7 +219,7 @@ export function MeasureRoom({ pods, onDone, onCancel: cancelled }: MeasureRoomPr
       const span = layoutSpanMetres(built);
       const countWord = built.pods.length === 1 ? 'One pod' : `${built.pods.length} pods`;
       const spanPhrase =
-        built.pods.length >= 2 ? `. ${span.toFixed(1)} metres across.` : '.';
+        built.pods.length >= 2 ? `. ${span < 0.995 ? `${Math.round(span * 100)} centimetres` : `${span.toFixed(1)} metres`} across.` : '.';
       say(`${countWord}${spanPhrase}`);
     },
     [cleanupHardware, settle]
@@ -327,12 +344,48 @@ export function MeasureRoom({ pods, onDone, onCancel: cancelled }: MeasureRoomPr
     [advanceToIndex, light, stopFlashing]
   );
 
+  /** One picture while holding still: switch the right pod off, and once each is known, settle where they are. */
+  const stillFrame = (st: StillSweep, ev: CameraFrameEvent) => {
+    const was = st.stage, named = st.lights.filter((l) => l.pod).length;
+    st.frame(ev, wide());
+    const all = sweepPodsRef.current, slotOf = (id?: string | null) => all.find((p) => p.id === id)?.slot;
+    if (st.dark !== darkRef.current) {
+      const lit = (id: string, on: boolean) => { logRef.current?.commands.push({ tMs: Date.now(), id, slot: slotOf(id) ?? 0, on }); void (on ? podManager.setColor(id, dimCyanRgb(), 'cyan', false) : podManager.turnOff(id)).catch(() => {}); };
+      if (darkRef.current) lit(darkRef.current, true);
+      if (st.dark) lit(st.dark, false);
+      darkRef.current = st.dark;
+      sessionRef.current?.setSimBeacons?.(all.map((p) => p.id).filter((id) => id !== st.dark));
+    }
+    if (st.stage !== was && st.stage === 'blinking') { shiftsRef.current.clear(); void sessionRef.current?.setTrackedTargets(st.lights.map((l) => ({ id: l.id, ...l.at }))); say('Hold still'); }
+    if (st.stage !== was && st.stage === 'looking') say(st.missed ? `Couldn't see pod ${slotOf(st.missed)} blink. Try from a bit higher up` : 'Lost some lights. Get them all in the picture');
+    const now = st.lights.filter((l) => l.pod);
+    if (now.length > named) say(slotWord(slotOf(now.at(-1)!.pod) ?? 0));
+    setMarks(st.stage === 'looking' ? ev.peaks.filter((p) => p.chroma >= 0.25).map((p, i) => ({ key: `seen-${i}`, u: p.u, v: p.v })) : onLights((ev.projected ?? []).filter((t) => t.inFront && t.id.startsWith('light-')), ev.peaks, new Set(st.lights.map((l) => l.id)), shiftsRef.current, wide()).map((t) => ({ key: t.id, u: t.u, v: t.v, slot: slotOf(st.lights.find((l) => l.id === t.id)?.pod) })));
+    setStill({ stage: st.stage, seen: st.stage === 'looking' ? st.seen : now.length, steady: st.steady, missed: slotOf(st.missed) ?? null });
+    if (st.stage !== 'done') return;
+    const found = now.map((l) => ({ id: l.pod!, slot: slotOf(l.pod)!, ...l.at, sureCm: 3 })).sort((a, b) => a.slot - b.slot);
+    if (!found.length) return void finishSweep([]);
+    for (const p of found) solverRef.current.pin(p.id, p);
+    pinnedRef.current = found;
+    setPinned(found);
+    setMarks([]);
+    shiftsRef.current.clear();
+    solverRef.current.setLit(found.map((p) => p.id));
+    void sessionRef.current?.setTrackedTargets(found.map((p) => ({ id: p.id, x: p.x, y: p.y, z: p.z })));
+    overRef.current = { since: Date.now(), seen: new Map(), turn: 0 };
+    setOver(true);
+  };
+
   // Handle pod dropout while actively searching for it
   useEffect(() => {
     if (phase !== 'sweeping') return;
     const unsub = podManager.onPodsChanged((latest) => {
       podsRef.current = latest.filter((p) => p.connected);
       if (phaseRef.current !== 'sweeping' || lockingRef.current) return;
+      if (stillRef.current) {
+        for (const p of sweepPodsRef.current) if (!latest.some((x) => x.id === p.id && x.connected)) { sweepPodsRef.current = sweepPodsRef.current.filter((x) => x.id !== p.id); stillRef.current.drop(p.id); say(`Pod ${p.slot} dropped out. Leaving it out.`); }
+        return;
+      }
       const activePod = sweepPodsRef.current[activeIndexRef.current];
       if (!activePod) return;
       const stillConnected = latest.some((p) => p.id === activePod.id && p.connected);
@@ -346,7 +399,7 @@ export function MeasureRoom({ pods, onDone, onCancel: cancelled }: MeasureRoomPr
     return unsub;
   }, [advanceToIndex, phase, stopFlashing]);
 
-  const handleStartSweep = async () => {
+  const handleStartSweep = async (how: 'still' | 'walk' = connectedPods.length <= MOST ? 'still' : 'walk') => {
     if (connectedPods.length === 0) return;
 
     const readiness = await ensureMeasureReady();
@@ -368,6 +421,11 @@ export function MeasureRoom({ pods, onDone, onCancel: cancelled }: MeasureRoomPr
     startYawRef.current = null;
     solverRef.current = new RoomSolver();
     solvedAtRef.current = 0;
+    shiftsRef.current.clear();
+    darkRef.current = null;
+    stillRef.current = how === 'still' ? new StillSweep(connectedPods.map((p) => p.id)) : null;
+    setStill(how === 'still' ? { stage: 'looking', seen: 0, steady: false, missed: null } : null);
+    setMarks([]);
     overRef.current = null;
     setOver(false);
     await podManager.turnOffAll().catch(() => {});
@@ -389,7 +447,7 @@ export function MeasureRoom({ pods, onDone, onCancel: cancelled }: MeasureRoomPr
       logRef.current?.frames.push(ev);
       setLastFrame(ev);
       if (ev.projected) {
-        setProjectedPins(ev.projected);
+        setProjectedPins(onLights(ev.projected, ev.peaks, solverRef.current.litNow, shiftsRef.current, wide()));
       }
       if (ev.tracking === 'tracking' && ev.camera && startYawRef.current === null) {
         startYawRef.current = ev.camera.yaw;
@@ -398,6 +456,8 @@ export function MeasureRoom({ pods, onDone, onCancel: cancelled }: MeasureRoomPr
       if (ev.tracking !== 'tracking') return;
 
       solverRef.current.frame(ev);
+      if (ev.camera) camRef.current = ev.camera;
+      if (stillRef.current && !overRef.current) return stillFrame(stillRef.current, ev);
       if (pinnedRef.current.length > 1 && ev.tMs - solvedAtRef.current > 900) {
         solvedAtRef.current = ev.tMs;
         const better = settle(pinnedRef.current);
@@ -415,7 +475,7 @@ export function MeasureRoom({ pods, onDone, onCancel: cancelled }: MeasureRoomPr
           light(Array.from({ length: 5 }, (_, i) => all[(turn * 3 + i) % all.length].id));
         }
         const waited = Date.now() - o.since;
-        if (waited > 30000 || (waited > 4000 && all.every((p) => (o.seen.get(p.id) ?? 0) >= 15))) void finishSweep(all);
+        if (waited > 30000 || (waited > (stillRef.current ? 2000 : 4000) && all.every((p) => (o.seen.get(p.id) ?? 0) >= 15))) void finishSweep(all);
         return;
       }
 
@@ -435,8 +495,15 @@ export function MeasureRoom({ pods, onDone, onCancel: cancelled }: MeasureRoomPr
       }
       phaseRef.current = 'sweeping';
       setPhase('sweeping');
-      say('Walk round and look at each light');
-      advanceToIndex(0, []);
+      if (how === 'still') {
+        sess.setSimStandBack?.();
+        sess.setSimBeacons?.(connectedPods.map((p) => p.id));
+        for (const p of connectedPods) void podManager.setColor(p.id, dimCyanRgb(), 'cyan', false).catch(() => {});
+        say('Get every light in the picture, then hold still');
+      } else {
+        say('Walk round and look at each light');
+        advanceToIndex(0, []);
+      }
     } catch {
       await cleanupHardware();
       setPhase('unsupported');
@@ -444,12 +511,10 @@ export function MeasureRoom({ pods, onDone, onCancel: cancelled }: MeasureRoomPr
   };
 
   const handleStageTap = async (e: React.PointerEvent<HTMLDivElement>) => {
-    if (phase !== 'sweeping' || lockingRef.current) return;
+    if (phase !== 'sweeping' || lockingRef.current || stillRef.current) return;
     const sess = sessionRef.current;
     if (!sess) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const u = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const v = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    const { u, v } = tapInPicture(e);
     const hit = await sess.hitTestScreen(u, v).catch(() => ({ hit: false as const }));
     if (hit.hit && hit.x != null && hit.y != null && hit.z != null) {
       const sureCm = Math.max(8, Math.round(8 + (hit.distM ?? 2) * 2.5));
@@ -558,14 +623,14 @@ export function MeasureRoom({ pods, onDone, onCancel: cancelled }: MeasureRoomPr
   }
 
   if (phase === 'ready') {
-    const enoughPods = connectedPods.length >= 1;
+    const enoughPods = connectedPods.length >= 1, canHold = connectedPods.length <= MOST;
     return (
       <div className="measure-shell" data-solid="true">
         <div className="measure-poster">
           <h1>MEASURE THE ROOM</h1>
           <p>
             {enoughPods
-              ? 'Put your pods out, then walk round slowly and point the phone at each flashing light.'
+              ? canHold ? 'Put your pods out, stand back until every light is in the picture, then hold still while they blink.' : 'Put your pods out, then walk round slowly and point the phone at each flashing light.'
               : 'Connect your pods first, then come back to measure the room.'}
           </p>
           {enoughPods && (
@@ -587,6 +652,11 @@ export function MeasureRoom({ pods, onDone, onCancel: cancelled }: MeasureRoomPr
           {enoughPods && (
             <button className="measure-primary" type="button" onClick={() => void handleStartSweep()}>
               START
+            </button>
+          )}
+          {enoughPods && canHold && (
+            <button className="measure-secondary" type="button" onClick={() => void handleStartSweep('walk')}>
+              Big room? Walk round instead
             </button>
           )}
           <button className="measure-secondary" type="button" onClick={handleCancel}>
@@ -659,10 +729,10 @@ export function MeasureRoom({ pods, onDone, onCancel: cancelled }: MeasureRoomPr
       <header className="measure-head">
         <div>
           <div className="measure-count">
-            {pinned.length} OF {totalCount}
+            {still ? (over ? totalCount : still.seen) : pinned.length} OF {totalCount}
           </div>
           <div className="measure-status-line">
-            {over ? 'Step back and look across them all' : activePod ? `Pod ${activePod.slot} is flashing` : statusNote || 'Finishing...'}
+            {still ? (over ? 'Got them. Hold still a moment' : still.stage === 'blinking' ? 'Hold still while each one blinks' : still.missed ? `Missed pod ${still.missed}. Try from higher up` : still.seen < totalCount ? 'Get every light in the picture' : still.steady ? 'Hold still' : 'Now hold still') : over ? 'Step back and look across them all' : activePod ? `Pod ${activePod.slot} is flashing` : statusNote || 'Finishing...'}
           </div>
         </div>
         <button className="measure-cancel" type="button" onClick={handleCancel}>
@@ -676,16 +746,18 @@ export function MeasureRoom({ pods, onDone, onCancel: cancelled }: MeasureRoomPr
         </div>
       )}
 
-      <div className="measure-stage" onPointerDown={handleStageTap}>
+      {/* The camera fills the screen behind the bars, so everything drawn on it is measured against the whole screen. */}
+      <div className="measure-view">
         {isSim && (
           <>
             <div className="measure-sim-backdrop" />
             <div className="measure-sim-grid" />
           </>
         )}
+        {marks.map((k) => <div key={k.key} className="measure-pin" data-kind={k.slot ? undefined : 'ring'} style={{ left: `${k.u * 100}%`, top: `${k.v * 100}%` }}>{k.slot && <strong>{k.slot}</strong>}</div>)}
 
         {/* Live camera peaks in simulator view so testers can see flashing pod vs lamp */}
-        {isSim &&
+        {isSim && !still &&
           lastFrame?.peaks.map((pk, idx) => (
             <div
               key={`pk-${idx}`}
@@ -709,7 +781,7 @@ export function MeasureRoom({ pods, onDone, onCancel: cancelled }: MeasureRoomPr
                 <line x1={from.u * 100} y1={from.v * 100} x2={to.u * 100} y2={to.v * 100} vectorEffect="non-scaling-stroke" />
               </svg>
               <b className="measure-gap" style={{ left: `${(from.u + to.u) * 50}%`, top: `${(from.v + to.v) * 50}%` }}>
-                {Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z).toFixed(1)} m
+                {gapText(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z))}
               </b>
             </React.Fragment>
           );
@@ -732,6 +804,9 @@ export function MeasureRoom({ pods, onDone, onCancel: cancelled }: MeasureRoomPr
             );
           })}
 
+      </div>
+
+      <div className="measure-stage" onPointerDown={handleStageTap}>
         {showTapHint && (
           <div className="measure-tap-hint">Can&apos;t lock? Tap the flashing pod on screen</div>
         )}
@@ -751,12 +826,17 @@ export function MeasureRoom({ pods, onDone, onCancel: cancelled }: MeasureRoomPr
           </label>
         )}
         <div className="measure-foot-row">
-          {!over && (
+          {still && !over && (
+            <button className="measure-secondary" type="button" onClick={() => void cleanupHardware().then(() => handleStartSweep('walk'))}>
+              Walk round instead
+            </button>
+          )}
+          {!over && !still && (
             <button className="measure-secondary" type="button" onClick={handleSkipPod}>
               Skip pod
             </button>
           )}
-          {pinned.length >= 2 && (
+          {pinned.length >= 2 && !still && (
             <button
               className="measure-primary"
               type="button"

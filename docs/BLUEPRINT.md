@@ -5,7 +5,7 @@ One page. If a new game or screen breaks one of these, change the game, or chang
 1. **Pick, who, Go.** A game is ready to play the moment it opens. Defaults follow what a normal BlazePod activity would do. Nobody has to open a setting.
 2. **Change it where you see it.** Everything you can change is on the game's own page, showing what it is set to now. Tap it, and the choices open in place. One tap puts it all back to normal.
 3. **The same choices, in the same order.** Teams, how you win, lights, time, rounds, then the rest. A game shows only the ones that matter to it. Three sit on the page, and the others are under More.
-4. **Players are one tap.** Two rows, Playing and Not playing. Tap a name and it moves to the other row, and that is all a tap ever does. Guest adds a player with no typing. Edit changes names, colours, ages and teams.
+4. **Players are one list.** Everyone, one under another, never off the side. The button on the right puts them in or takes them out. Tap the person and their name, colour, age and team open right there. Every change is kept as it is made. Guest adds a player with no typing.
 5. **Say how players take part.** With two or more in, the page says which it is: everyone at once, one go each, all together, or a knockout. The pods and the voice then say whose go it is.
 6. **A colour means a person or a team.** The exception is a game where colour is the point, like the quiz or Red light. Red is never a player: it means wrong, or burnt.
 7. **Every game ends properly.** A winner, or your best. Said out loud, shown on the pods, then the running score.

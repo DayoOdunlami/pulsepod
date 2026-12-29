@@ -212,11 +212,16 @@ export function formatMetresHonest(m: number, sureCm?: number): string {
   if (sureCm != null && sureCm >= 15) {
     return `${(Math.round(m * 2) / 2).toFixed(1)} m`;
   }
+  // Closer than a metre, a tenth of a metre is far too coarse.
+  if (m < 0.995) return `${Math.round(m * 100)} cm`;
   if (m < 10) {
     return `${m.toFixed(1)} m`;
   }
   return `${Math.round(m)} m`;
 }
+
+/** The gap between two pods. */
+export const gapText = (m: number) => (m < 0.995 ? `${Math.round(m * 100)} cm` : m < 10 ? `${m.toFixed(2)} m` : `${m.toFixed(1)} m`);
 
 /**
  * Step 6 helper: maps saved Layout coordinates back into live ARCore world coordinates

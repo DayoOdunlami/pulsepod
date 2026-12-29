@@ -11,6 +11,7 @@ import {
   type MeasureSessionHandle,
   type TrackedTargetInput,
 } from './bridge';
+import { tapInPicture } from './place';
 import { formatMetresHonest, layoutToWorld } from './geometry';
 import { FLASH_STEPS_MS, PodFlashMatcher } from './pattern';
 import type { CameraFrameEvent, Layout, ProjectedTarget, Vec3 } from './types';
@@ -282,9 +283,7 @@ export function GuideRoom({ layout, pods, onDone, onCancel: cancelled }: GuideRo
     if (phase !== 'find-pod-1') return;
     const sess = sessionRef.current;
     if (!sess) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const u = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const v = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    const { u, v } = tapInPicture(e);
     const hit = await sess.hitTestScreen(u, v).catch(() => ({ hit: false as const }));
     if (hit.hit && hit.x != null && hit.y != null && hit.z != null) {
       lockOriginPod1({ x: hit.x, y: hit.y, z: hit.z }, lastFrame?.camera?.yaw ?? 0);
@@ -369,7 +368,8 @@ export function GuideRoom({ layout, pods, onDone, onCancel: cancelled }: GuideRo
         </button>
       </header>
 
-      <div className="measure-stage" onPointerDown={handleTapStage}>
+      <div className="measure-stage" onPointerDown={handleTapStage} />
+      <div className="measure-view">
         {isSim && (
           <>
             <div className="measure-sim-backdrop" />

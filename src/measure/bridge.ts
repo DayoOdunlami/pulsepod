@@ -112,6 +112,8 @@ export interface MeasureSessionHandle {
   /** Simulator-only helper: notify simulator which pod id is currently lit (with BLE delay). */
   setSimPodLit?(podId: string | null): void;
   /** Simulator-only helper: pods found already, kept steadily lit. */
+  setSimStandBack?(): void;
+  /** Pods kept alight, in the pretend camera. */
   setSimBeacons?(ids: string[]): void;
   /** Simulator-only helper: returns true world layout of simulated pods for test/UI rendering. */
   getSimWorldPods?(): Array<{ id: string; slot: number; pos: Vec3; onWall: boolean }>;
@@ -308,7 +310,7 @@ function createSimulatedSession(pods: PodState[]): MeasureSessionHandle {
 
         for (const pod of simPods) {
           const pp = project(pod.pos);
-          if (!beacons.includes(pod.id) || pod.id === delayedLitPodId || !pp.inFront || peaks.length >= 6) continue;
+          if (!beacons.includes(pod.id) || pod.id === delayedLitPodId || !pp.inFront) continue;
           peaks.push({ u: pp.u, v: pp.v, luma: 225, chroma: 0.85, source: 'depth', distM: pp.distM, world: { x: pod.pos.x + jitter(0.018), y: pod.pos.y + jitter(0.012), z: pod.pos.z + jitter(0.02) } });
         }
 
@@ -322,7 +324,8 @@ function createSimulatedSession(pods: PodState[]): MeasureSessionHandle {
           tracking: 'tracking',
           reason: 'none',
           camera: { x: camPos.x, y: camPos.y, z: camPos.z, yaw },
-          peaks,
+          // Like the real one: the bluest and brightest first, and six at most.
+          peaks: peaks.sort((a, b) => b.luma * (0.25 + 0.75 * b.chroma) - a.luma * (0.25 + 0.75 * a.chroma)).slice(0, 6),
           projected,
         };
         for (const cb of frameCbs) cb(ev);
@@ -398,6 +401,10 @@ function createSimulatedSession(pods: PodState[]): MeasureSessionHandle {
     setSimYaw(nextYaw) {
       yaw = nextYaw;
       camPos.x = Math.sin(nextYaw) * 1.1; // turning also takes a step, as it does in a real room
+    },
+    setSimStandBack() {
+      Object.assign(camPos, { x: 0, y: 1.45, z: 4.6 });
+      yaw = 0;
     },
     setSimPodLit(podId) {
       if (litPodId === podId) return;

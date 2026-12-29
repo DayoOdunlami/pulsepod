@@ -29,7 +29,7 @@ import { PlansSheet, SearchSheet, Shelf, ToolsSheet } from './Shelf';
 import { party, stopParty } from './party';
 import { dials, shows } from './dials';
 import { howTheyPlay, inTeams, isKnockout, podsFor, sidesFor } from '../domain/sides';
-import { Dot, WhoRow } from './Who';
+import { Dot, WhoList } from './Who';
 import { coloursFor, GUESTS, isGuest, tally, seated, toKeep } from '../domain/people';
 import { FoldAt, SettingsPage, PodsSheet, RulesSheet } from './Sheets';
 
@@ -208,7 +208,7 @@ export function App() {
   const playing = seats(drill), filled = playing.slice(here.length), team = inTeams(drill, playing.length) ? sidesFor(drill, playing, settings.team) : null;
   // How these people play this game, said in the game's own words under its name.
   const takes = here.length > playing.length ? `The first ${playing.length} play` : howTheyPlay(drill, playing);
-  const whoRow = (inGame?: typeof playing, sides: typeof team = null) => <WhoRow key={inGame ? drill.id : 'plans'} all={people} here={here} playing={inGame} setHere={setHere} setAll={setPeople} redraw={again} sides={sides} />;
+  const whoRow = (inGame?: typeof playing, sides: typeof team = null) => <WhoList key={inGame ? drill.id : 'plans'} all={people} here={here} playing={inGame} setHere={setHere} setAll={setPeople} redraw={again} sides={sides} />;
   const change = (d: DrillConfig) => setEdits((e) => ({ ...e, [d.id]: d })), normal = (id: string) => setEdits((e) => { const n = { ...e }; delete n[id]; return n; });
   const asMade = (d: DrillConfig) => mine.find((x) => x.id === d.id) ?? PRESET_DRILLS.find((x) => x.id === d.id);
   const shut = () => { setOpen(''); setFold(''); };
@@ -219,7 +219,7 @@ export function App() {
         : <>
       <div className="top">{poster ? <button className="who" onClick={() => { setPoster(false); setWhy(''); }}><span aria-hidden="true">‹ </span>{zone === 'Train' ? 'All training' : 'All games'}</button> : <h2 className="who">{tab}</h2>}{find}<SoundButton key={String(settings.mute)} />{podsNow}</div>
       {!poster ? <>{update && <button className="news" onClick={() => visit('Settings')}>New version ready. See what’s new</button>}<Shelf zone={zone} drills={drills} total={inZone.length} last={(() => { const l = sessions.find((x) => every.some((d) => d.id === x.drillId.split('~')[0] && coverFor(d).zone === zone)); return l ? inZone.find((d) => d.id === l.drillId.split('~')[0]) ?? null : null; })()} pods={pods.length} here={here} sessions={sessions} keyOf={(d) => variant(d).id} only={narrowed} setOnly={setOnly} openTools={() => setOpen('tools')} go={press} open={(d) => unfold(d)} label={label} pick={pickOne} plans={() => setOpen('plans')} />{err && <p className="toast" role="alert">{err}</p>}</> : <>
-      <div key={zone} className="deck" ref={deck} tabIndex={0} aria-label={`${zone}. Swipe for more`} onKeyDown={(e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); leap.current = true; show(drills[Math.max(0, Math.min(drills.length - 1, at + (e.key === 'ArrowRight' ? 1 : -1)))].id); } }}
+      <div className="page-of"><div key={zone} className="deck" ref={deck} tabIndex={0} aria-label={`${zone}. Swipe for more`} onKeyDown={(e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); leap.current = true; show(drills[Math.max(0, Math.min(drills.length - 1, at + (e.key === 'ArrowRight' ? 1 : -1)))].id); } }}
         onScroll={(e) => { const el = e.currentTarget, i = Math.round(el.scrollLeft / (el.children[0] as HTMLElement).offsetWidth); if (i !== at && drills[i]) { setWhy(''); show(drills[i].id); } }}>
         {drills.map((d, i) => { const c = coverOf(d), b = best(sessions, variant(d).id, here[0].id), n = seats(d).length, ds = dials(d, n, pods.length), usual = dials(asMade(d) ?? d, n, pods.length), x = i === at ? ds.slice(0, 3).find((q) => q.key === dial) : undefined; return (
           <article key={d.id} style={{ '--bg': c.bg, '--on': c.ink, '--tint': c.tint, '--deep': c.deep, '--pop': c.pop } as React.CSSProperties} inert={i !== at}>
@@ -230,8 +230,9 @@ export function App() {
           </article>); })}
         <i className="end" />
       </div>
+      {whoRow(playing, team)}</div>
       {err && <p className="toast" role="alert">{err}</p>}
-      <div className="start">{whoRow(playing, team)}<div className="goes"><button className="go" onClick={() => press(drill)}>{label(drill)}</button>{need(drill) <= pods.length && !['quiz_buzzer', 'hot_cold_radar'].includes(drill.mode) && <button className="line" onClick={() => press(drill, true)}>Start on a hit</button>}</div></div></>}
+      <div className="start"><div className="goes"><button className="go" onClick={() => press(drill)}>{label(drill)}</button>{need(drill) <= pods.length && !['quiz_buzzer', 'hot_cold_radar'].includes(drill.mode) && <button className="line" onClick={() => press(drill, true)}>Start on a hit</button>}</div></div></>}
         </>}
       <Tabs now={tab} go={visit} fresh={!!update} />
       {open === 'pods' && <PodsSheet measure={setRoom} pods={pods} link={{ ...link, run: () => void connect(), stop: () => { enoughNow.current = true; } }} redraw={() => { setPods(podManager.getPods()); again(); }} close={shut} />}
