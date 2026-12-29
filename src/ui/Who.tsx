@@ -18,13 +18,15 @@ function paint(here: AthleteProfile[], id: string, to: PodColorId): AthleteProfi
   put(id, to); return out;
 }
 
-export interface Crew { all: AthleteProfile[]; here: AthleteProfile[]; setHere: (ids: string[]) => void; setAll: (a: AthleteProfile[]) => void; redraw: () => void; note?: string; sides?: Side[] | null }
-/** Sits above Go in every game. Tap a name to join, tap it again to change it, and Guest adds a player with no typing. */
-export function WhoRow({ all, here, setHere, setAll, redraw, note, sides }: Crew) {
-  const [edit, setEdit] = useState(''), row = useRef<HTMLDivElement>(null), last = useRef(''), ids = here.map((p) => p.id), cols = coloursFor(here), who = here.find((p) => p.id === edit), at = who ? ids.indexOf(who.id) : -1;
+/** `here` is who was picked. `playing` is who is in this game, which can include a guest making up the numbers. */
+export interface Crew { all: AthleteProfile[]; here: AthleteProfile[]; playing?: AthleteProfile[]; setHere: (ids: string[]) => void; setAll: (a: AthleteProfile[]) => void; redraw: () => void; sides?: Side[] | null }
+/** Two rows in every game: who is playing and who is not. Tap a name and it moves to the other row. Edit is for names, colours, ages and teams. */
+export function WhoRow({ all, here: picked, playing: here = picked, setHere, setAll, redraw, sides }: Crew) {
+  const [edit, setEdit] = useState(''), [stay, setStay] = useState(''), row = useRef<HTMLDivElement>(null), last = useRef(''), ids = here.map((p) => p.id), real = picked.map((p) => p.id), cols = coloursFor(here), who = here.find((p) => p.id === edit), at = who ? ids.indexOf(who.id) : -1;
   const side = (i: number) => sides?.findIndex((x) => x.seats.includes(i)) ?? -1, shade = (i: number) => (sides ? sides[side(i)]?.colour ?? cols[i] : cols[i]);
   useEffect(() => { if (last.current) row.current?.querySelector(`[data-id="${last.current}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); last.current = ''; }, [ids.join()]);
-  const join = (id: string) => { last.current = id; setHere([...ids, id]); }, free = freeGuest(here);
+  const join = (id: string) => { setStay(''); last.current = id; setHere([...real, id]); }, free = freeGuest(picked), rest = all.filter((p) => !ids.includes(p.id));
+  const leave = (p: AthleteProfile) => { if (!real.includes(p.id)) return setStay('This game needs two, so a guest fills in'); if (real.length < 2) return setStay(`Add someone else first, then ${p.name} can sit out`); setStay(''); setHere(real.filter((i) => i !== p.id)); };
   const changed = (a: AthleteProfile[] | null) => (a ? setAll(a) : redraw());
   const nameless = who && (isGuest(who.id) || unusedMe() === who.id);
   const name = (n: string) => {
@@ -42,12 +44,10 @@ export function WhoRow({ all, here, setHere, setAll, redraw, note, sides }: Crew
         <div>{nameless ? <form onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement)?.blur(); }}><input key={who.id} maxLength={16} placeholder={`${who.name}. Type a name`} aria-label={`Name for ${who.name}`} autoComplete="off" enterKeyHint="done" onBlur={(e) => name(e.target.value.trim())} /></form> : <b>{who.name}</b>}<button className="line" onClick={() => setEdit('')}>Done</button></div>
         {!sides && <div className="swatches" role="group" aria-label="Colour">{PLAYER_COLOURS.map((c) => <button key={c} aria-label={COLOUR[c]} aria-pressed={cols[at] === c} style={{ background: POD_COLORS[c].hex }} onClick={() => changed(paint(here, who.id, c))} />)}</div>}
         <div>{sides?.length === 2 && <button className="line" onClick={() => { const team = { ...settings.team }; here.forEach((p, i) => { team[p.id] = side(i) as 0 | 1; }); team[who.id] = side(at) ? 0 : 1; keep({ team }); redraw(); }} disabled={sides[side(at)].seats.length < 2}>To {sides[side(at) ? 0 : 1].name}</button>}
-          <select value={who.age ?? ''} aria-label={`Age of ${who.name}`} onChange={(e) => changed(age(who.id, e.target.value))}><option value="">Any age</option>{AGES.map(([a, n]) => <option key={a} value={a}>{n}</option>)}</select>
-          <button className="line" disabled={here.length < 2} onClick={() => { setHere(ids.filter((i) => i !== who.id)); setEdit(''); }}>Sit out</button></div></div>}
-      <p>{note || 'Who’s in? Tap a name to change it'}</p>
-      <div><div className="names" ref={row}>{here.map((p, i) => <button key={p.id} data-id={p.id} aria-pressed="true" aria-expanded={edit === p.id} onClick={() => setEdit(edit === p.id ? '' : p.id)}><Dot c={shade(i)} />{p.name}</button>)}
-        {all.filter((p) => !ids.includes(p.id)).map((p) => <button key={p.id} data-id={p.id} aria-label={`${p.name}. Add`} onClick={() => join(p.id)}>{p.name}</button>)}</div>
-        <button className="add" disabled={!free} aria-label="Add a guest" onClick={() => free && join(free.id)}>+ Guest</button></div></div>);
+          <select value={who.age ?? ''} aria-label={`Age of ${who.name}`} onChange={(e) => changed(age(who.id, e.target.value))}><option value="">Any age</option>{AGES.map(([a, n]) => <option key={a} value={a}>{n}</option>)}</select></div></div>}
+      <p><span aria-live="polite">{who ? 'Tap who to change' : stay || `Playing: ${here.length}`}</span>{!who && <button className="text" onClick={() => { setStay(''); setEdit(here.at(-1)!.id); }}>Edit</button>}</p>
+      <div className="names" ref={row}>{here.map((p, i) => <button key={p.id} data-id={p.id} aria-pressed="true" aria-expanded={who ? edit === p.id : undefined} aria-label={who ? `Change ${p.name}` : `${p.name} is playing. Take out`} onClick={() => (who ? setEdit(p.id) : leave(p))}><Dot c={shade(i)} />{p.name}{!who && real.includes(p.id) && <i aria-hidden="true">×</i>}</button>)}</div>
+      {!who && <><p>Not playing</p><div className="names"><button className="add" disabled={!free} aria-label="Add a guest" onClick={() => free && join(free.id)}><i aria-hidden="true">+</i>Guest</button>{rest.map((p) => <button key={p.id} data-id={p.id} aria-label={`${p.name} is not playing. Add`} onClick={() => join(p.id)}><i aria-hidden="true">+</i>{p.name}</button>)}</div></>}</div>);
 }
 
 export function AddName({ all, here, setHere, setAll }: People & { setAll: (a: AthleteProfile[]) => void }) {
