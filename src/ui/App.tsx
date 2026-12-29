@@ -136,7 +136,7 @@ export function App() {
     unfold(d, `Picked for ${here.length > 1 ? `${here.length} of you` : 'you'}, with ${n} ${n === 1 ? 'pod' : 'pods'}.`); say(coverOf(d).name);
   };
   const press = (d: DrillConfig) => { show(d.id, coverFor(d).zone); if (podManager.getPods().length >= d.minPods) void start(d); else { setOpen('pods'); if (!virtual) void connect(); } };
-  const label = (d: DrillConfig) => { const need = d.minPods - pods.length; return need <= 0 ? 'Go' : link.busy ? `Looking, ${pods.length} of ${settings.have}` : pods.length ? `Find ${need} more ${need === 1 ? 'pod' : 'pods'}` : 'Find pods'; };
+  const label = (d: DrillConfig) => { const need = d.minPods - pods.length; return need <= 0 ? (people.length > 1 && here.length === 1 ? `Go, ${here[0].name}` : 'Go') : link.busy ? `Looking, ${pods.length} of ${settings.have}` : pods.length ? `Find ${need} more ${need === 1 ? 'pod' : 'pods'}` : 'Find pods'; };
   const preset = (id: string) => PRESET_DRILLS.find((d) => d.id === id) ?? mine.find((d) => d.id === id);
   const plan = (p: Plan) => { const steps = fit(p, preset, pods.length, p.zone === 'Train' ? 1 : here.length); if (steps.length < 2) return setOpen('pods'); setOpen(''); leave(); setNight(begin(p, steps, here)); };
   // Keep the deck on the chosen poster: at once when a deck opens, sliding when he picks from the list.
@@ -168,7 +168,6 @@ export function App() {
       </div></main>);
   }
 
-  const names = here.map((p) => p.name), nobody = people.length === 1 && people[0].name === 'Me';
   const podsNow = <PodsButton n={pods.length} want={settings.have} busy={!!link.busy} low={!virtual && pods.some((p) => p.battery != null && p.battery < 20)} open={() => setOpen('pods')} />;
   const find = <SearchButton open={() => setOpen('search')} />, head = <header><h2>{tab}</h2><span className="tools">{find}{podsNow}</span></header>, reload = () => { setSessions(loadSessions()); setPeople(loadAthletes()); setMine(loadCustomDrills()); };
   const setting = (name: string, words: string, note: string, tabTo: 'Players' | 'pods', at: string) => ({ kind: 'Settings' as const, name, words, note, go: () => { if (tabTo === 'pods') { setFold(at); setOpen('pods'); } else { visit('Players'); setFold(at); setOpen(''); } } });
@@ -185,7 +184,7 @@ export function App() {
       {tab === 'History' ? <HistoryPage key={who} who0={who} sessions={sessions} people={people} first={here[0].id} changed={reload} head={head} />
         : tab === 'Players' ? <PlayersPage all={people} here={here} setAll={setPeople} setHere={setHere} restored={reload} found={update} redraw={again} pods={() => setOpen('pods')} head={head} />
         : <>
-      <div className="top">{poster ? <button className="who" onClick={() => { setPoster(false); setWhy(''); }}><span aria-hidden="true">‹ </span>{zone === 'Train' ? 'All training' : 'All games'}</button> : <button className="who" onClick={() => visit('Players')} aria-label={nobody ? 'Who is playing?' : `Playing: ${names.join(', ')}. Change`}>{nobody ? 'Who’s playing?' : names.length > 2 ? `${names[0]} and ${names.length - 1} more` : names.join(' and ')}</button>}{find}<SoundButton key={String(settings.mute)} />{podsNow}</div>
+      <div className="top">{poster ? <button className="who" onClick={() => { setPoster(false); setWhy(''); }}><span aria-hidden="true">‹ </span>{zone === 'Train' ? 'All training' : 'All games'}</button> : <h2 className="who">{tab}</h2>}{find}<SoundButton key={String(settings.mute)} />{podsNow}</div>
       {!poster ? <>{update && <button className="news" onClick={() => visit('Players')}>New version ready. See what’s new</button>}<Shelf zone={zone} drills={drills} total={inZone.length} last={(() => { const l = sessions.find((x) => every.some((d) => d.id === x.drillId.split('~')[0] && coverFor(d).zone === zone)); return l ? inZone.find((d) => d.id === l.drillId.split('~')[0]) ?? null : null; })()} pods={pods.length} here={here} sessions={sessions} keyOf={(d) => variant(d).id} only={narrowed} setOnly={setOnly} openTools={() => setOpen('tools')} go={press} open={(d) => unfold(d)} label={label} pick={pickOne} plans={() => setOpen('plans')} />{err && <p className="toast" role="alert">{err}</p>}</> : <>
       <div key={zone} className="deck" ref={deck} tabIndex={0} aria-label={`${zone}. Swipe for more`} onKeyDown={(e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); leap.current = true; show(drills[Math.max(0, Math.min(drills.length - 1, at + (e.key === 'ArrowRight' ? 1 : -1)))].id); } }}
         onScroll={(e) => { const el = e.currentTarget, i = Math.round(el.scrollLeft / (el.children[0] as HTMLElement).offsetWidth); if (i !== at && drills[i]) { setWhy(''); show(drills[i].id); } }}>

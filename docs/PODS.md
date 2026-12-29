@@ -21,12 +21,20 @@ Checked 28 December 2026. **Seen** means on Dayo's own pod. **Published** means 
 
 ## How hard the hit was
 
-**Byte 5 of a hit is strength.** Seen on pod 1, 29 December 2026, one person, twelve mixed hits: soft 8 to 56, hard 97 to 127. No overlap, and about 1 in 460 by luck.
+**Byte 5 of a hit is strength.** Hit check, 29 December 2026, three pods, one person, twelve mixed hits each.
 
-- It tops out at 127. Five of the six hard hits reached it, so it tells soft from hard but not hard from harder.
+| Pod | Soft | Hard | Overlap |
+| --- | --- | --- | --- |
+| 1 | 8 to 56 | 97 to 127 | None |
+| 2 | 8 to 15 | 23 to 127 (one at 23, the rest 87 or more) | None |
+| 3 | 16 to 48 | 43 to 111 | Two hard hits at 43, one soft at 48 |
+
+- One line for every pod gets at least 3 of the 36 wrong. Two lines do better: under 35 is soft, over 60 is hard, and between them is too close to call. That gives 31 right, 4 too close and 1 wrong. The lines were drawn from these same hits, so expect a bit worse in play.
+- Pod 3 read lower on hard hits than pods 1 and 2. That may be the pod, the surface or the hand.
+- It tops out at 127. Eight of the 18 hard hits reached it, so it can't rank hard hits.
 - Only trust it from a lit pod. Dark pods send a different, sometimes negative, number.
 - It is a reading, not a setting. It can't make a pod notice a touch it misses, and it missed none.
-- Still to check: a second pod, a child's hit, and feet. Pods may not read alike, so compare a pod with itself.
+- No soft or hard hit was missed on any of the three. Still to check: pod 4, a child's hit, and feet.
 - Bytes 6 and 7 are not understood. Byte 6 moves in steps of about 14, and byte 7 was mostly higher on soft hits.
 
 ## Not known
