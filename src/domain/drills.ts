@@ -31,7 +31,7 @@ export interface DrillConfig {
   win?: 'most' | 'first';
   /** Head to head with three or four: two teams, not everyone alone. */
   teams?: boolean;
-  /** Copycat with two or more is a knockout unless this is false: so many patterns, then the next player, and so many misses before you are out. */
+  /** Copycat with two or more is a knockout unless this is false: one growing pattern, passed on after so many are copied, and so many misses before you are out. */
   knockout?: boolean;
   patterns?: number;
   misses?: number;

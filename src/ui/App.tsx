@@ -121,7 +121,7 @@ export function App() {
     if (d.quiz) v.quiz = { ...d.quiz, age: d.quiz.age ?? (d.quiz.together ? youngest(here) : athlete.age ?? 'kids') };
     if (d.mode === 'route' && !d.route?.length) v.targetHits = Math.max(1, Math.round(d.targetHits / n)) * n;
     // A session scores each person's own go, so there Copycat is never passed round.
-    const relay = !night && isKnockout(d, here.length); if (relay) v.id += `K${d.patterns ?? 3}x${d.misses ?? 1}`;
+    const relay = !night && isKnockout(d, here.length); if (relay) v.id += `G${d.patterns ?? 3}x${d.misses ?? 1}`;
     // Everyone's own colour, in the games where pods belong to people.
     const players = night ? night.people : seats(d), cols = coloursFor(players, 6);
     if (d.mode === 'quiz_buzzer') v.targetColors = cols;

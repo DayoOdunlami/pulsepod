@@ -17,8 +17,8 @@ export function dials(d: DrillConfig, people: number, pods: number): Dial[] {
   }
   if (m === 'memory_sequence') {
     const ko = isKnockout(d, people);
-    if (people > 1) add('as', 'Play as', ko, [[true, 'Knockout'], [false, 'One go each']], (knockout) => ({ knockout }), ko ? 'Copy your patterns, then the next player goes. Miss and you are out. Last one in wins.' : 'Each person plays until they miss. The longest pattern wins.');
-    if (ko) { add('each', 'Patterns', d.patterns ?? 3, nums(1, 2, 3), (patterns) => ({ patterns }), 'Then it passes to the next player. Every round gets longer.'); add('miss', 'Out after', d.misses ?? 1, [[1, '1 miss'], [2, '2 misses'], [3, '3 misses']], (misses) => ({ misses }), 'Give small children a longer game with two or three.'); }
+    if (people > 1) add('next', 'Next player', ko ? d.patterns ?? 3 : 0, [[1, 'After 1'], [2, 'After 2'], [3, 'After 3'], [0, 'On a mistake']], (v) => (v ? { knockout: true, patterns: v } : { knockout: false }), ko ? `Copy ${(d.patterns ?? 3) === 1 ? 'it once' : `it ${d.patterns ?? 3} times`} and it passes on. The pattern never stops growing. Last one in wins.` : 'Each person starts from one and plays until they miss. The longest pattern wins.');
+    if (ko) add('miss', 'Out after', d.misses ?? 1, [[1, '1 miss'], [2, '2 misses'], [3, '3 misses']], (misses) => ({ misses }), 'Give small children a longer game with two or three.');
   }
   if (m === 'quiz_pods') {
     add<typeof quiz.kind>('ask', 'Ask about', quiz.kind, [['mix', 'A mix'], ['know', 'General knowledge'], ['times', 'Times tables'], ['sums', 'Adding'], ['spelling', 'Spelling'], ['own', 'Our own']], (kind) => ({ quiz: { ...quiz, kind } }), quiz.kind === 'own' ? 'Type your questions under More.' : quiz.kind === 'mix' ? 'Colours and animals for little ones, up to general knowledge for grown ups, with a bit of maths.' : ['times', 'sums', 'spelling'].includes(quiz.kind) ? 'Choose which ones under More.' : undefined);

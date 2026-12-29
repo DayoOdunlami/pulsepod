@@ -70,7 +70,7 @@ export function winnerOf(scores: [string, number][], how: 'most' | 'least'): { n
 export const guards = (people: string[], slots: number[]): [string, number[]][] => people.map((p, i) => [p, slots.filter((_, k) => k % people.length === i)]);
 
 export interface Ending { head: string; lead: string; /** Seats that won. */ won: number[]; board: { name: string; big: string; note?: string; place: number }[] }
-export function ending(s: SessionRecord, live: { roster: { id: string; slot: number }[]; buzzerScores: Record<string, number>; caught: number[]; p1Score: number; p2Score: number; sides?: Side[]; drill?: { win?: string } | null; relay?: { players: { name: string; out: number; cleared: number; best: number }[] } | null }, names: string[]): Ending | null {
+export function ending(s: SessionRecord, live: { roster: { id: string; slot: number }[]; buzzerScores: Record<string, number>; caught: number[]; p1Score: number; p2Score: number; sides?: Side[]; drill?: { win?: string } | null; relay?: { players: { name: string; out: number; missed: number; best: number }[] } | null }, names: string[]): Ending | null {
   const who = (i: number) => names[i] ?? `Player ${i + 1}`, slots = live.roster.map((r) => r.slot);
   /** How quick one person was, whatever the game was really about. */
   const speed = (mine: (h: HitRecord) => boolean) => { const t = s.hits.filter((h) => h.outcome === 'hit' && h.reactionMs && mine(h)).map((h) => h.reactionMs!); return t.length ? `${(mean(t) / 1000).toFixed(2)}s a hit` : undefined; };
@@ -86,9 +86,9 @@ export function ending(s: SessionRecord, live: { roster: { id: string; slot: num
     return { ...e, won: e.won.flatMap((i) => sides[i].seats) };
   }
   if (s.knockout && live.relay) {
-    // Still in beats out, out later beats out sooner, and then it is whoever copied more.
-    const all = live.relay.players, e = end(all.map((p) => (p.out ? p.out * 1000 : 1e6) + p.cleared), () => '', (i) => (all[i].out ? `Out in round ${all[i].out}` : 'Never out'), 'Last one in wins.');
-    return { ...e, board: e.board.map((b) => { const p = all.find((x) => x.name === b.name); return { ...b, big: p?.best ? `${p.best} in a row` : 'None' }; }) };
+    // Still in beats out, and out later beats out sooner.
+    const all = live.relay.players, e = end(all.map((p) => p.out || 1e6), () => '', (i) => (all[i].out ? `Missed at ${all[i].missed}` : 'Never out'), 'Last one in wins.');
+    return { ...e, lead: e.won.length > 1 ? `Nobody could copy ${Math.max(...all.map((p) => p.missed))} in a row.` : e.lead, board: e.board.map((b) => { const p = all.find((x) => x.name === b.name); return { ...b, big: p?.best ? `${p.best} in a row` : 'None' }; }) };
   }
   if (s.mode === 'quiz_buzzer') {
     const n = Math.max(names.length, ...live.roster.map((r, i) => (live.buzzerScores[r.id] ? i + 1 : 0))), scores = Array.from({ length: n }, (_, i) => live.buzzerScores[live.roster[i]?.id] ?? 0);

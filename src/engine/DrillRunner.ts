@@ -28,12 +28,11 @@ export interface StartDrillOptions {
 
 /** Copycat as a knockout. */
 export interface Relay {
-  round: number;
   /** Whose go it is, and whether we are waiting for them to hit a light and begin. */
   turn: number;
   handover: boolean;
-  /** `out` is the round they went out in, or 0 while they are still in. */
-  players: { name: string; colour: PodColorId; misses: number; out: number; cleared: number; best: number }[];
+  /** `out` is the order they went out in, or 0 while they are still in. `missed` is how long the pattern was. */
+  players: { name: string; colour: PodColorId; misses: number; out: number; missed: number; best: number }[];
 }
 
 export interface TapFeedback {
@@ -168,6 +167,7 @@ export class DrillRunner {
   private memoryLocked = false;
   private relayReady = false;
   private relayDone = 0;
+  private relayGrow = true;
   private allOutRemaining = new Set<string>();
   private survivalWindowMs = 1900;
   private survivalLives = 3;
@@ -246,7 +246,7 @@ export class DrillRunner {
       survivalLives: this.survivalLives,
       survivalWindowMs: this.survivalWindowMs,
       roster: pods.map(({ id, slot, name }) => ({ id, slot, name })),
-      relay: options.relay && this.players.length > 1 ? { round: 1, turn: 0, handover: false, players: this.players.map((p) => ({ ...p, misses: 0, out: 0, cleared: 0, best: 0 })) } : null,
+      relay: options.relay && this.players.length > 1 ? { turn: 0, handover: false, players: this.players.map((p) => ({ ...p, misses: 0, out: 0, missed: 0, best: 0 })) } : null,
       sides: options.sides ?? [drill.targetColors[0] ?? 'cyan', drill.player2Color].map((colour, i) => ({ name: `Player ${i + 1}`, colour, seats: [i] })),
     };
     this.present = new Map(pods.map((p) => [p.id, p.slot]));
@@ -377,7 +377,8 @@ export class DrillRunner {
         return this.renderTugOfWarBoard();
       }
       case 'memory_sequence':
-        if (this.state.relay?.handover || !this.memorySequence.includes(id)) break;
+        if (!this.memorySequence.includes(id)) break;
+        if (this.state.relay?.handover) { this.memorySequence = this.memorySequence.map((p) => (p === id ? pickRandom([...this.present.keys()]) : p)); break; }
         for (const t of this.timers) clearTimeout(t);
         this.timers.clear();
         this.memorySequence = this.memorySequence.map((p) => (p === id ? pickRandom([...this.present.keys()]) : p));
@@ -465,7 +466,7 @@ export class DrillRunner {
         this.spawnHomeBaseCue();
         break;
       case 'memory_sequence':
-        if (this.state.relay) { this.relayTurn(); break; }
+        if (this.state.relay) { this.memorySequence = []; this.relayTurn(true); break; }
         this.memorySequence = [];
         this.advanceMemorySequence();
         break;
@@ -806,49 +807,45 @@ export class DrillRunner {
 
   // ---- Copycat passed round a group ----
 
-  private get patterns(): number { return Math.max(1, this.state.drill?.patterns ?? 3); }
-  /** Everyone meets the same lengths in the same round. */
-  private relayLength(round: number): number { return (round - 1) * this.patterns + (this.patterns === 1 ? 2 : 1); }
-
-  private relayTurn(): void {
-    const pods = this.manager.getPods().filter((p) => p.connected), r = this.state.relay;
-    if (!r || !pods.length || this.state.phase !== 'running') return;
+  /** One pattern for everyone, and it only ever grows. After a miss the next player gets the same one. */
+  private relayTurn(grow: boolean): void {
+    const r = this.state.relay;
+    if (!r || this.state.phase !== 'running') return;
     this.relayReady = false;
     this.relayDone = 0;
     this.state.relay = { ...r, handover: false };
-    this.memorySequence = Array.from({ length: this.relayLength(r.round) }, () => pickRandom(pods).id);
-    this.playMemorySequence();
+    if (grow) this.advanceMemorySequence(); else this.playMemorySequence();
   }
 
-  /** One pattern right or wrong. Carries on, or hands over to whoever is next. */
+  /** The pattern was copied, or missed. Carries on, or hands over to whoever is next. */
   private relayPattern(right: boolean): void {
-    const r = this.state.relay!, drill = this.state.drill!, long = this.memorySequence.length;
+    const r = this.state.relay!, drill = this.state.drill!, long = this.memorySequence.length, others = r.players.filter((p, i) => i !== r.turn && !p.out).length;
+    const order = Math.max(...r.players.map((p) => p.out));
     const players = r.players.map((p, i) => {
       if (i !== r.turn) return p;
-      if (right) return { ...p, cleared: p.cleared + 1, best: Math.max(p.best, long) };
+      if (right) return { ...p, best: long };
       const misses = p.misses + 1;
-      return { ...p, misses, out: misses >= (drill.misses ?? 1) ? r.round : 0 };
+      // The last one in misses the very pattern that put the other out, so neither beat the other.
+      return { ...p, misses, missed: long, out: misses < (drill.misses ?? 1) ? 0 : others ? order + 1 : order };
     });
     this.memoryLocked = true;
     this.state.relay = { ...r, players };
-    if (right && ++this.relayDone < this.patterns && long < drill.targetHits) {
+    // Last one in: copying the pattern the others missed wins it.
+    const over = right ? !others : players.every((p) => p.out);
+    if (over) {
+      this.emit();
+      this.schedule(() => this.completeRound(), 700);
+      return;
+    }
+    if (right && ++this.relayDone < Math.max(1, drill.patterns ?? 3)) {
       this.emit();
       this.schedule(() => this.advanceMemorySequence(), 480);
       return;
     }
-    let turn = players.findIndex((p, i) => i > r.turn && !p.out), round = r.round;
-    if (turn < 0) {
-      // The round is finished, so everyone has faced the same patterns.
-      if (players.filter((p) => !p.out).length < 2 || this.relayLength(round + 1) > drill.targetHits) {
-        this.emit();
-        this.schedule(() => this.completeRound(), 700);
-        return;
-      }
-      round++;
-      turn = players.findIndex((p) => !p.out);
-    }
+    const n = players.length, turn = Array.from({ length: n }, (_, k) => (r.turn + 1 + k) % n).find((i) => !players[i].out)!;
     this.relayReady = false;
-    this.state.relay = { round, turn, handover: true, players };
+    this.relayGrow = right;
+    this.state.relay = { turn, handover: true, players };
     this.state.watchingSequence = false;
     this.state.cuePrompt = 'NEXT PLAYER';
     this.emit();
@@ -875,8 +872,8 @@ export class DrillRunner {
     this.emit();
 
     void this.manager.turnOffAll();
-    const flashMs = 460;
-    const gapMs = 240;
+    // Long patterns play a little faster, so nobody waits half a minute.
+    const pace = Math.max(0.55, 1 - Math.max(0, this.memorySequence.length - 5) * 0.04), flashMs = Math.round(460 * pace), gapMs = Math.round(240 * pace);
 
     this.memorySequence.forEach((podId, idx) => {
       this.schedule(() => {
@@ -1309,7 +1306,7 @@ export class DrillRunner {
         this.relayReady = false;
         audioCues.goSignal(drill.soundEnabled);
         void this.manager.turnOffAll();
-        this.schedule(() => this.relayTurn(), 500);
+        this.schedule(() => this.relayTurn(this.relayGrow), 500);
         return;
       }
       if (this.memoryLocked) return;
@@ -1333,10 +1330,6 @@ export class DrillRunner {
             this.memorySequence.length
           );
           if (relay) return this.relayPattern(true);
-          if (this.memorySequence.length >= drill.targetHits) {
-            this.completeRound();
-            return;
-          }
           this.schedule(() => this.advanceMemorySequence(), 480);
         } else {
           this.state.cuePrompt = `REPEAT PATTERN (${this.memoryInputIdx} / ${this.memorySequence.length})`;

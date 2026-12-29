@@ -74,7 +74,7 @@ export function facts(d: DrillConfig) {
   if (d.mode === 'versus_2p') return d.win === 'first' ? `First hit, up to ${d.targetHits}` : `Most hits in ${d.durationSec} seconds`;
   if (d.mode === 'tug_of_war') return 'First to win';
   if (d.mode === 'survival') return 'Three misses';
-  if (d.mode === 'memory_sequence') return `Up to ${d.targetHits}`;
+  if (d.mode === 'memory_sequence') return 'Until you miss';
   if (d.mode === 'all_out') return `${d.rounds} ${d.rounds === 1 ? 'round' : 'rounds'}`;
   const one = d.endCondition === 'time' ? `${d.durationSec} seconds` : `${d.targetHits} lights`;
   return d.rounds > 1 ? `${d.rounds} rounds of ${one}` : one;
