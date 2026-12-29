@@ -79,6 +79,14 @@ export interface LiveBleep {
   gapMs: number;
   /** Beeps missed in a row. Two ends it. */
   late: number;
+  /** Runs to do for each beep, and whether he has done them and is waiting for the next. */
+  runs: number;
+  rest: boolean;
+  /** Pods still to hit before it can start. */
+  left: number;
+  /** Where he should be right now, from 0 at his start to 1 at the far end, and where the pacer pods stand. */
+  pacer: number | null;
+  marks: number[];
   /** Before it starts: waiting for a second end, or learning his pace. */
   step: 'first' | 'second' | 'learn' | 'go';
 }
@@ -164,6 +172,8 @@ export class DrillRunner {
   private routeAt = 0;
   /** Bleep test. The pods at each end; where there is none he turns at a wall. Runs are numbered from one, and run n finishes at end n % 2. */
   private ends: (string | null)[] = [];
+  /** Every pod in the line, his start first. Until he is ready, the order he has hit them in. */
+  private line: string[] = [];
   private pace: Pace | null = null;
   private runsDone = 0;
   private beep = 0;
@@ -239,7 +249,7 @@ export class DrillRunner {
     this.waiting = []; this.race = []; this.lastOf.clear();
     // In a bleep test the hit says which end he is starting from, so it always begins that way.
     const startMode = drill.mode === 'bleep' ? 'on_hit' : options.startMode ?? 'now';
-    this.ends = []; this.pace = null; this.runsDone = this.beep = this.lastRunAt = this.lastMade = this.lastMadeAt = 0; this.learnt = []; this.spare = [];
+    this.ends = []; this.line = []; this.pace = null; this.runsDone = this.beep = this.lastRunAt = this.lastMade = this.lastMadeAt = 0; this.learnt = []; this.spare = [];
     this.activeAthlete = options.athlete ?? { id: 'athlete-default', name: 'Me' };
     this.sessionStartedAt = Date.now();
     this.roundElapsedOffsetMs = 0;
@@ -272,7 +282,7 @@ export class DrillRunner {
       survivalLives: this.survivalLives,
       survivalWindowMs: this.survivalWindowMs,
       roster: pods.map(({ id, slot, name }) => ({ id, slot, name })),
-      bleep: drill.mode === 'bleep' ? { level: 1, shuttle: 1, of: 1, gapMs: 0, late: 0, step: 'first' } : null,
+      bleep: drill.mode === 'bleep' ? { level: 1, shuttle: 1, of: 1, gapMs: 0, late: 0, runs: 1, rest: false, left: 0, pacer: null, marks: [], step: 'first' } : null,
       relay: options.relay && this.players.length > 1 ? { turn: 0, handover: false, players: this.players.map((p) => ({ ...p, misses: 0, out: 0, missed: 0, best: 0 })) } : null,
       sides: options.sides ?? [drill.targetColors[0] ?? 'cyan', drill.player2Color].map((colour, i) => ({ name: `Player ${i + 1}`, colour, seats: [i] })),
     };
@@ -360,6 +370,10 @@ export class DrillRunner {
       this.state.dropNote = { at: Date.now(), ended: true, text: `Pod ${slot} has dropped. Not enough pods to carry on` };
       void this.stop(this.lastMade > 0);
       return;
+    }
+    if (drill.mode === 'bleep' && this.state.phase === 'armed') {
+      this.line = this.line.filter((x) => x !== id);
+      if (this.inLine && this.line.length > 1 && this.line.length >= left) return this.lineUp();
     }
     if (this.state.phase !== 'running') return this.emit();
 
@@ -539,7 +553,11 @@ export class DrillRunner {
 
     const roundElapsed = performance.now() - this.roundStartedPerfMs;
     this.state.elapsedMs = this.roundElapsedOffsetMs + roundElapsed;
-    if (drill.mode === 'bleep' && this.beep) this.state.remainingMs = Math.max(0, this.beepDue - performance.now());
+    if (drill.mode === 'bleep' && this.beep) {
+      const b = this.state.bleep!, left = Math.max(0, this.beepDue - performance.now()), gone = (this.beep - 1) * b.runs + (1 - left / b.gapMs) * b.runs, leg = gone % 2;
+      this.state.remainingMs = left;
+      this.state.bleep = { ...b, pacer: leg <= 1 ? leg : 2 - leg };
+    }
 
     if (
       drill.endCondition === 'time' &&
@@ -718,28 +736,53 @@ export class DrillRunner {
 
   // ---------------- Bleep test ----------------
 
-  /** Hit the pod where you are. With pods to spare, go and hit the one at the other end too, so nobody has to number them. */
+  /** Pods to spare become pacers, standing in a line between the two ends, unless he would rather not. */
+  private get inLine(): boolean { const d = this.state.drill; return !!d && !d.wall && d.line !== false && this.state.roster.length > 2; }
+
+  /** One pod or two: hit the one where you are. More: hit them in order as you walk to your start, so nobody has to number them. */
   private pickEnd(id: string): void {
     const drill = this.state.drill!, pods = this.manager.getPods().filter((p) => p.connected);
-    if (this.ends.includes(id)) return;
-    const one = drill.wall || pods.length < 2;
-    this.ends = one ? [id, null] : pods.length === 2 ? [id, pods.find((p) => p.id !== id)!.id] : this.ends.length ? [id, this.ends[0]] : [id];
-    if (this.ends.length < 2) {
-      audioCues.arm(drill.soundEnabled);
-      void this.manager.setColor(id, POD_COLORS.green.rgb, 'green', false);
-      this.state.bleep = { ...this.state.bleep!, step: 'second' };
-      return this.emit();
-    }
+    if (this.line.includes(id)) return;
+    if (drill.wall || pods.length < 2) { this.ends = [id, null]; return this.lineUp(); }
+    if (pods.length === 2) { this.line = [pods.find((p) => p.id !== id)!.id, id]; return this.lineUp(); }
+    this.line.push(id);
+    const left = (this.inLine ? pods.length : 2) - this.line.length;
+    if (left <= 0) return this.lineUp();
+    audioCues.arm(drill.soundEnabled);
+    void this.manager.setColor(id, POD_COLORS.green.rgb, 'green', false);
+    this.state.bleep = { ...this.state.bleep!, step: 'second', left };
+    this.emit();
+  }
+
+  /** The last pod hit is where he starts. Also the button for when some pods are not in the line. */
+  lineUp(): void {
+    if (this.state.phase !== 'armed' || (!this.ends.length && this.line.length < 2)) return;
+    if (!this.ends.length) { this.line.reverse(); this.ends = [this.line[0], this.line.at(-1)!]; }
     void this.manager.turnOffAll();
     this.sessionStartedAt = Date.now();
     this.state.phase = 'countdown';
+    this.state.bleep = { ...this.state.bleep!, marks: this.inLine ? this.line.slice(1, -1).map((_, i) => (i + 1) / (this.line.length - 1)) : [] };
     this.runCountdown(3, () => this.beginRound());
+  }
+
+  /** Each pod in the middle lights at the moment he should be passing it, and stays lit until he should be at the next. */
+  private pacers(beep: number, from: number, runMs: number): void {
+    if (!this.inLine || this.line.length < 3) return;
+    const p = this.pace!, gaps = this.line.length - 1;
+    for (let r = 0; r < p.runs; r++) {
+      const out = ((beep - 1) * p.runs + r) % 2 === 0;
+      for (let k = 1; k < gaps; k++) {
+        const id = this.line[out ? k : gaps - k], on = from + (r + k / gaps) * runMs - performance.now();
+        this.schedule(() => { if (this.state.phase === 'running' && this.present.has(id)) void this.manager.setColor(id, POD_COLORS.white.rgb, 'white', false); }, Math.max(0, on));
+        this.schedule(() => { if (this.present.has(id)) void this.manager.turnOff(id); }, Math.max(0, on) + Math.max(300, runMs / gaps - 40));
+      }
+    }
   }
 
   private beginBleep(): void {
     const drill = this.state.drill!, now = performance.now();
     this.lastRunAt = now;
-    if (drill.room) { this.pace = paceFor(drill.room, !this.ends[1]); return this.nextBeep(now); }
+    if (drill.room) { this.pace = paceFor(drill.room, !this.ends[1]); this.state.bleep = { ...this.state.bleep!, runs: this.pace.runs }; return this.nextBeep(now); }
     this.state.bleep = { ...this.state.bleep!, step: 'learn' };
     this.lightEnd();
   }
@@ -762,6 +805,7 @@ export class DrillRunner {
     let run = this.runsDone + 1;
     while (run < this.runsDone + 3 && !this.endPod(run)) run++;
     const pod = this.endPod(run);
+    this.state.bleep = { ...b, rest: !!this.pace && this.beep > 0 && run > this.owed(this.beep) && this.owed(this.beep) > 0 };
     if (!pod || this.activeCues.has(pod.id) || (this.pace && run > this.owed(this.beep))) return this.emit();
     // One pod and a wall: it can't be hit again until he could have been there and back, or the wobble from the last hit would count.
     const soonest = run - this.runsDone < 2 ? 0 : this.pace ? (0.7 * gapMs(this.pace, b.level)) / this.pace.runs : 900;
@@ -806,6 +850,7 @@ export class DrillRunner {
     // Start counting again from this end.
     if (run % 2) this.ends.reverse();
     this.runsDone = 0;
+    this.state.bleep = { ...this.state.bleep!, runs: this.pace.runs };
     this.state.hits = []; this.state.hitCount = 0;
     this.state.cuePrompt = 'BEEPS NEXT';
     this.emit();
@@ -818,15 +863,16 @@ export class DrillRunner {
     if (!drill || !p || this.state.phase !== 'running') return;
     if (!this.beep) this.bleepFrom = due;
     const last = this.beep, was = this.state.bleep!.level;
-    if (last >= total(p)) { this.judge(last); if (this.state.phase === 'running') { audioCues.bleep(drill.soundEnabled, 3); this.finalizeSession(); } return; }
+    if (last >= total(p)) { this.judge(last); if (this.state.phase === 'running') { audioCues.bleep(drill.soundEnabled, 'over'); this.finalizeSession(); } return; }
     this.beep++;
     const now = at(p, this.beep), gap = gapMs(p, now.level);
     this.beepDue = due + gap;
     this.state.currentRound = now.level;
     this.state.bleep = { ...this.state.bleep!, ...now, gapMs: gap, step: 'go' };
     this.state.remainingMs = gap;
-    audioCues.bleep(drill.soundEnabled, last && now.level > was ? 2 : 1);
+    audioCues.bleep(drill.soundEnabled, last && now.level > was ? 'level' : 'beep');
     this.showProgress(now.shuttle, now.of);
+    this.pacers(this.beep, due, gap / p.runs);
     this.lightEnd();
     if (last) this.schedule(() => this.judge(last), 300);
     this.schedule(() => this.nextBeep(this.beepDue), Math.max(0, this.beepDue - performance.now()));
@@ -843,7 +889,7 @@ export class DrillRunner {
     }
     if (!this.spare.some(([n]) => n === beep)) this.spare.push([beep, null]);
     this.state.bleep = { ...b, late: b.late + 1 };
-    if (b.late + 1 >= 2) { audioCues.bleep(drill.soundEnabled, 3); this.finalizeSession(); return; }
+    if (b.late + 1 >= 2) { audioCues.bleep(drill.soundEnabled, 'over'); this.finalizeSession(); return; }
     audioCues.error(drill.soundEnabled);
     this.recolour('amber');
     this.emit();
@@ -855,6 +901,7 @@ export class DrillRunner {
 
   /** Pods that are not at an end light up one by one as the level goes by. */
   private showProgress(shuttle: number, of: number): void {
+    if (this.inLine) return;
     const spare = this.manager.getPods().filter((p) => p.connected && !this.ends.includes(p.id)), on = Math.floor(((shuttle - 1) / of) * (spare.length + 1));
     spare.forEach((p, i) => {
       if (i < on && p.activeColorId !== 'white') void this.manager.setColor(p.id, POD_COLORS.white.rgb, 'white', false);

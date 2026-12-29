@@ -58,10 +58,21 @@ class AudioCueEngine {
     this.tone(880, 180, 'triangle', 0.18);
   }
 
-  /** Loud, because it has to carry across a room. Two for a new level, three when it is over. */
-  bleep(enabled: boolean, times = 1): void {
-    if (!enabled) return;
-    for (let i = 0; i < times; i++) this.tone(1000, 170, 'square', 0.4, i * 240);
+  /**
+   * The bleep test's beep. The other sounds fade as soon as they start, which is a click from ten metres away, so this one
+   * holds at full strength. One for each beep, three for a new level, and one long low one when it is over.
+   */
+  bleep(enabled: boolean, kind: 'beep' | 'level' | 'over'): void {
+    if (!enabled || this.quiet) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const [freq, ms, times] = kind === 'beep' ? [1000, 380, 1] : kind === 'level' ? [1200, 200, 3] : [600, 1100, 1];
+    for (let i = 0; i < times; i++) {
+      const from = ctx.currentTime + 0.01 + (i * (ms + 90)) / 1000, to = from + ms / 1000, osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = 'square'; osc.frequency.setValueAtTime(freq, from);
+      gain.gain.setValueAtTime(0, from); gain.gain.linearRampToValueAtTime(0.7, from + 0.008); gain.gain.setValueAtTime(0.7, to - 0.02); gain.gain.linearRampToValueAtTime(0, to);
+      osc.connect(gain); gain.connect(ctx.destination); osc.start(from); osc.stop(to + 0.01);
+    }
   }
 
   arm(enabled: boolean): void {

@@ -314,3 +314,11 @@ li:not([data-in]) .person > span { opacity: .75; }
 .agepick button { border: 2px solid; border-radius: var(--radius-chip); padding: 0 11px; min-height: 44px; font-weight: 700; font-size: 15px; }
 .agepick [aria-pressed='true'] { background: var(--ink); color: var(--ground); border-color: var(--ink) !important; }
 .sheet .crew { --ground: var(--s-sheet); padding: 0; margin: 10px 0 18px; }
+
+/* Bleep test: where you should be, big enough to catch from across a room. */
+.lane { position: relative; height: 84px; margin: 0 30px 18px; flex: none; z-index: 1; font-size: 16px; font-weight: 700; }
+.lane s { position: absolute; left: 0; right: 0; top: 24px; height: 8px; border-radius: 4px; background: currentColor; opacity: .3; }
+.lane u { position: absolute; top: 18px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: currentColor; opacity: .55; }
+.lane i { position: absolute; top: 0; width: 56px; height: 56px; margin-left: -28px; border-radius: 50%; background: var(--s-action); border: 4px solid currentColor; }
+.lane span { position: absolute; bottom: 0; left: -28px; }
+.lane span:last-child { left: auto; right: -28px; }

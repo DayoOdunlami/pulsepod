@@ -37,7 +37,7 @@ export function lesson(d: DrillConfig): Lesson {
     case 'bleep': { const A: [number, number] = [45, 150], B: [number, number] = [255, 150]; return { pods: d.wall ? [A] : [A, B], moments: [
       { cap: 'Hit the pod where you are to start.', lit: { 0: W }, hands: [0], hit: [0], ms: 1500 }, d.wall ? { cap: 'On the beep, run to the wall.', hands: [B], word: 'Beep', ms: 1500 } : { cap: 'On the beep, run to the other end.', lit: { 1: G }, hands: [B], word: 'Beep', ms: 1500 },
       d.wall ? { cap: 'Back to the pod before the next beep.', lit: { 0: G }, hands: [0], hit: [0], ms: 1200 } : { cap: 'Hit it before the next beep.', lit: { 1: G }, hands: [1], hit: [1], ms: 1200 },
-      { cap: 'Early? Wait for the beep.', hands: [d.wall ? 0 : 1], ms: 1500 }, { cap: 'About every minute it gets quicker.', word: 'Level 2', lit: { 0: G }, hands: [0], ...(d.wall ? {} : { hit: [0] }), ms: 1500 },
+      { cap: 'In a short room, go there and back.', lit: { 0: G }, hands: [0], hit: [0], ms: 1500 }, { cap: 'Early? Rest until the beep.', hands: [0], ms: 1500 }, { cap: 'About every minute it gets quicker.', word: 'Level 2', hands: [[150, 150]], ms: 1500 },
       { cap: 'Amber is late. Late twice running ends it.', lit: { [d.wall ? 0 : 1]: AMB }, hands: [[150, 150]], word: 'Late', ms: 2100 }] }; }
     case 'home_base': return { pods: [[150, 150], [50, 60], [250, 60], [255, 235], [45, 235]], moments: [
       { cap: 'Start in the middle.', lit: { 0: C }, hands: [from] }, { lit: { 0: C }, hands: [0], hit: [0], ms: 700 }, { cap: 'Out to a light.', lit: { 2: A }, hands: [0], ms: 700 }, { lit: { 2: A }, hands: [2], hit: [2], ms: 700 },

@@ -33,6 +33,8 @@ export interface DrillConfig {
   room?: number;
   /** Bleep test: one pod, and turn at a wall or a line. */
   wall?: boolean;
+  /** Bleep test: false keeps spare pods out of the middle, where they would pace him. */
+  line?: boolean;
   /** Head to head: most hits when time runs out, or a point to whoever hits theirs first. */
   win?: 'most' | 'first';
   /** Head to head with three or four: two teams, not everyone alone. */

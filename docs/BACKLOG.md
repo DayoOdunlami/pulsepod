@@ -10,11 +10,11 @@ Games survive a dropped pod. In app updates. Safe history and a copy you can kee
 
 Grid front page with sort, filter and search. Fair play. Sessions and workouts, and make your own. Pick for us. Quiz pods. Hit check for other moves.
 
-Bleep test, in Train. Any room from 4 to 20 metres, or no distance at all.
+Bleep test, in Train. Any room from 4 to 20 metres, or no distance at all. Spare pods in the middle light as pacers, evenly spaced. If a room has been measured, they could use the true gaps instead.
 
 Left for later, on purpose:
 
-- Bleep test, pacer lights and several people at once. Both are Dayo's, 29 December. See below.
+- Bleep test for several people at once. Dayo's, 29 December. See below.
 - An estimate of VO2 max from the bleep test, once the published formula has been read properly.
 - Reading a Concept2 SkiErg or rower straight over Bluetooth. Until then: ErgData, or a photo of the end screen.
 - Fair play covers games played in turns. Head to head and Tug of war still go on raw hits, so a head start for small children is the next step.
@@ -22,12 +22,6 @@ Left for later, on purpose:
 - Quiz pods: two people racing for the same answer, and reading ages for the spelling lists.
 
 What the pods can and can't do is in `PODS.md`.
-
-### Bleep test: pacer lights
-
-Spare pods stand in a line between the two ends. Each lights at the moment you should be passing it, so you can see mid run if you are behind. You run past them, no hitting. For now the spares keep showing how far through the level you are.
-
-To work out: the order they stand in (hit them in turn while walking the line once), and that with two spares they mark a third and two thirds of the way. Smallest test: two ends and two spares over 10 metres. Can he see them while running?
 
 ### Bleep test: several people at once
 
