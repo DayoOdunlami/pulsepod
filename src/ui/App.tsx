@@ -26,8 +26,9 @@ import { order, pickFor, suits, type Entry } from '../domain/find';
 import { fit, TOGETHER, type Plan } from '../domain/plan';
 import { after, begin, SessionScreen, type Night } from './Session';
 import { PlansSheet, SearchSheet, Shelf, ToolsSheet } from './Shelf';
-import { WhoRow, WhoSheet } from './Who';
-import { GUESTS, isGuest, seated, toKeep } from '../domain/people';
+import { party, stopParty } from './party';
+import { Dot, WhoRow, WhoSheet } from './Who';
+import { coloursFor, GUESTS, isGuest, tally, seated, toKeep } from '../domain/people';
 import { FoldAt, SettingsPage, PodsSheet, RulesSheet } from './Sheets';
 
 const runner = new DrillRunner(podManager), native = Capacitor.isNativePlatform();
@@ -109,31 +110,40 @@ export function App() {
   const start = async (d0 = drill, athlete = here[0], onTap = onHit) => {
     // A session gives points to each person, so there a quiz is always in turns.
     const d = night && d0.quiz?.together ? { ...d0, quiz: { ...d0.quiz, together: false } } : d0;
-    setGoing(athlete); enoughNow.current = true; setErr(''); setHow(false); setFound(null); runner.dismissFinished(); keep({ last: d.id });
+    setGoing(athlete); stopParty(); enoughNow.current = true; setErr(''); setHow(false); setFound(null); runner.dismissFinished(); keep({ last: d.id });
     if (podManager.getPods().length < d.minPods) return setOpen('pods');
     if (!night && turns[0] && (turns[0].drillId !== variant(d).id || turns.length >= here.length)) setTurns([]);
     if (d.mode === 'hot_cold_radar') return setHunt(true);
     const v = variant(d), n = podManager.getPods().length;
     if (d.quiz) v.quiz = { ...d.quiz, age: d.quiz.age ?? (d.quiz.together ? youngest(here) : athlete.age ?? 'kids') };
     if (d.mode === 'route' && !d.route?.length) v.targetHits = Math.max(1, Math.round(d.targetHits / n)) * n;
-    try { await runner.start({ ...v, soundEnabled: settings.sound, voiceEnabled: settings.voice && d.mode === 'color_hunt' }, { athlete, startMode: onTap && d.mode !== 'quiz_buzzer' ? 'on_hit' : 'now' }); } catch (e) { setErr((e as Error).message); }
+    // Everyone's own colour, in the games where pods belong to people.
+    const players = night ? night.people : seats(d), cols = coloursFor(players, 6);
+    if (d.mode === 'versus_2p' || d.mode === 'tug_of_war') { v.targetColors = [cols[0]]; v.player2Color = cols[1]; } else if (d.mode === 'quiz_buzzer') v.targetColors = cols;
+    try { await runner.start({ ...v, soundEnabled: settings.sound, voiceEnabled: settings.voice && d.mode === 'color_hunt' }, { athlete, players: players.map((p, i) => ({ name: p.name, colour: cols[i] })), startMode: onTap && d.mode !== 'quiz_buzzer' ? 'on_hit' : 'now' }); } catch (e) { setErr((e as Error).message); }
   };
   // Every finished run comes through here: name the winner, save it, say it.
   const record = (s: SessionRecord) => {
     const group = !mark(s) || shared(s), here = night ? night.people : seats(s);
-    if (!mark(s)) s.ending = ending(s, live, here.length > 1 ? here.map((p) => p.name) : []) ?? undefined;
+    const cols = coloursFor(here), before = loadSessions();
+    if (!mark(s)) { const e = ending(s, live, here.length > 1 ? here.map((p) => p.name) : []); if (e) { const { won, ...rest } = e; s.ending = rest; if (won.length) s.match = { who: here.map((p) => p.id), won: won.map((i) => here[i].id) }; } }
+    // Taking turns: once everyone has had a go, this run settles it.
+    const round = !night && !group && here.length > 1 ? (turns[0]?.drillId === s.drillId && !turns.some((t) => t.athleteId === s.athleteId) ? [...turns, s] : [s]) : [], t = round.length >= here.length && round.length > 1 ? table([s, ...before], round, mark, settings.fair) : null;
+    if (t) s.match = { who: here.map((p) => p.id), won: t.rows.filter((x) => x.place === 1).map((x) => x.id) };
+    if (s.match && !night) party(cols.filter((_, i) => s.match!.won.includes(here[i].id)));
     if (group && here.length > 1) s.with = here.map((p) => p.id);
     howFar(s);
-    const old = best(loadSessions(), s.drillId, s.athleteId, s.id), kept = toKeep(s, here, group), r = kept ? saveSession(kept) : { sessions: loadSessions(), saved: true }, m = mark(s); setSessions(r.sessions);
+    const old = best(before, s.drillId, s.athleteId, s.id), kept = toKeep(s, here, group), r = kept ? saveSession(kept) : { sessions: loadSessions(), saved: true }, m = mark(s); setSessions(r.sessions);
     if (!r.saved) setErr('This phone is full, so that run was not saved. Save a copy from Settings, then free some space.');
     if (night && live.drill) { setNight(after(night, s, live, r.sessions)); runner.dismissFinished(); return; }
     const aloud = (x: string) => x.replace(/s$/, ' seconds');
-    if (!m) return say(s.ending?.head ?? 'Done');
+    if (!m) return say(s.ending ? `${s.ending.head}. ${s.mode === 'hot_potato' ? s.ending.lead.split('.')[0] : ''}` : 'Done');
+    if (!s.match && old && !s.dropped && m.v > mark(old)!.v) party([cols[Math.max(0, here.findIndex((p) => p.id === s.athleteId))]]);
     const mineNow = `${aloud(m.big)}. ${s.dropped ? '' : !old ? 'Nice start.' : m.v > mark(old)!.v ? 'New best!' : `Best is ${aloud(mark(old)!.big)}`}`;
     if (here.length < 2 || shared(s)) return say(mineNow);
-    const match = turns[0]?.drillId === s.drillId && !turns.some((t) => t.athleteId === s.athleteId) ? [...turns, s] : [s]; setTurns(match);
-    if (match.length < here.length) return say(mineNow);
-    const t = table(r.sessions, match, mark, settings.fair), top = t.rows.filter((x) => x.place === 1).map((x) => x.name);
+    setTurns(round);
+    if (!t) return say(mineNow);
+    const top = t.rows.filter((x) => x.place === 1).map((x) => x.name);
     say(`${aloud(m.big)}. ${top.length > 1 ? `A tie between ${top.join(' and ')}` : `${top[0]} wins${t.byFair ? ' on fair play' : ''}`}`);
   };
   const show = (id: string, z = zone) => { setHow(false); setSpot((s) => { const n = { ...s, [z]: id }; keep({ at: n }); return n; }); };
@@ -152,7 +162,7 @@ export function App() {
   const shown = useRef<Element | null>(null), leap = useRef(false);
   useEffect(() => { const el = deck.current; if (!el) return; const w = (el.children[0] as HTMLElement).offsetWidth, fresh = shown.current !== el; shown.current = el; if (!fresh && !leap.current) return; leap.current = false; if (Math.round(el.scrollLeft / w) !== at) el.scrollTo({ left: w * at, behavior: fresh || matchMedia('(prefers-reduced-motion:reduce)').matches ? 'instant' : 'smooth' }); });
   const done = found ?? (live.phase === 'finished' ? live.finishedSession : null);
-  const leave = () => { runner.dismissFinished(); setFound(null); setPoster(false); };
+  const leave = () => { stopParty(); void podManager.turnOffAll(); runner.dismissFinished(); setFound(null); setPoster(false); };
 
   useEffect(() => { if (!native) return; const h = Shell.addListener('backButton', () => { if (room) return; if (open) setOpen(''); else if (hunt) setHunt(false); else if (done) leave(); else if (live.phase !== 'idle') void runner.stop(); else if (night) setNight(null); else if (tab !== zone) visit(zone); else if (poster) { setPoster(false); setWhy(''); } else void Shell.minimizeApp(); }); return () => { void h.then((x) => x.remove()); }; });
   const paint = (c: typeof cover) => ({ '--bg': c.bg, '--on': c.ink, '--tint': c.tint, '--deep': c.deep, '--pop': c.pop }) as React.CSSProperties, vars = paint(cover);
@@ -164,14 +174,15 @@ export function App() {
   if (night) return <main className="app" style={paint(night.steps[night.at] ? coverOf(night.steps[night.at]) : cover)}><SessionScreen key={`${night.at}.${night.turn}`} night={night} slots={pods.map((p) => p.slot)} end={() => setNight(null)} again={() => plan(night.plan)}
     skip={() => setNight({ ...night, at: night.at + 1, turn: 0, turns: [], note: '', wait: 0 })} go={(byItself) => { setNight({ ...night, wait: 0 }); void start(night.steps[night.at], night.people[night.turn], byItself && night.people.length > 1); }} /></main>;
   if (done) {
-    const m = mark(done), b = m && best(sessions, done.drillId, done.athleteId, done.id), next = m && here.length > 1 && !shared(done) ? here[(here.findIndex((p) => p.id === done.athleteId) + 1) % here.length] : null, f = m && settings.fair ? fair(sessions, done, mark) : null, match = next && turns.some((t) => t.id === done.id) && turns.length > 1 ? table(sessions, turns, mark, settings.fair) : null, whole = !!match && turns.length >= here.length, ft = freshAndTired(done);
+    const m = mark(done), b = m && best(sessions, done.drillId, done.athleteId, done.id), next = m && here.length > 1 && !shared(done) ? here[(here.findIndex((p) => p.id === done.athleteId) + 1) % here.length] : null, f = m && settings.fair ? fair(sessions, done, mark) : null, match = next && turns.some((t) => t.id === done.id) && turns.length > 1 ? table(sessions, turns, mark, settings.fair) : null, whole = !!match && turns.length >= here.length, ft = freshAndTired(done), champs = whole ? match!.rows.filter((x) => x.place === 1).map((x) => x.name) : [], cols = coloursFor(here), dot = (name: string) => { const i = here.findIndex((p) => p.name === name); return i < 0 ? null : <Dot c={cols[i]} />; }, ran = tally(sessions, done, people);
     const c = coverFor(done);
     return (
       <main className="app" style={vars}><div className="result">
         <header><span>{m && !shared(done) ? done.athleteName : c.name}</span></header>
-        <h1 data-num={!!m || undefined}>{m?.big ?? done.ending?.head ?? 'Done'}</h1>
-        <p className="lead">{m ? `${m.unit}. ${done.dropped ? 'A pod dropped out, so this one does not count as a best.' : !b ? 'First one on the wall.' : m.v > mark(b)!.v ? `New best, was ${mark(b)!.big}.` : `Your best is ${mark(b)!.big}.`}` : done.ending?.lead}</p>
-        {match ? <div className="match"><h2>{whole ? `${match.rows.filter((x) => x.place === 1).map((x) => x.name).join(' and ')} ${match.rows.filter((x) => x.place === 1).length > 1 ? 'tie' : 'wins'}${match.byFair ? ' on fair play' : ''}` : 'So far'}</h2><ol className="board">{match.rows.map((x) => <li key={x.id}><span>{x.place}</span>{x.name}<em>{x.big}</em>{match.byFair && <b>{x.score}</b>}</li>)}</ol><p>{match.byFair ? 'Fair play: 100 is your own usual, and more is better.' : settings.fair && match.rows.some((x) => isGuest(x.id)) ? 'Fair play needs everyone to have a name, so this goes by the score.' : settings.fair ? `Fair play starts after three goes each. ${match.rows.filter((x) => x.need).map((x) => `${x.name} needs ${x.need} more`).join(', ')}.` : ''}</p></div> : ft ? <Rounds run={done} /> : <RunPicture run={done} />}
+        <h1 data-num={(!!m && !whole) || undefined}>{whole ? (champs.length > 1 ? 'A tie' : `${champs[0]} wins`) : m?.big ?? done.ending?.head ?? 'Done'}</h1>
+        <p className="lead">{whole ? `${champs.length > 1 ? `${champs.join(' and ')}. ` : match!.byFair ? 'On fair play. ' : ''}${done.athleteName} got ${m!.big}, ${m!.unit}.` : m ? `${m.unit}. ${done.dropped ? 'A pod dropped out, so this one does not count as a best.' : !b ? 'First one on the wall.' : m.v > mark(b)!.v ? `New best, was ${mark(b)!.big}.` : `Your best is ${mark(b)!.big}.`}` : done.ending?.lead}</p>
+        {match ? <div className="match">{!whole && <h2>So far</h2>}<ol className="board">{match.rows.map((x) => <li key={x.id}><span>{x.place}</span>{dot(x.name)}{x.name}<em>{x.big}</em>{match.byFair && <b>{x.score}</b>}</li>)}</ol><p>{match.byFair ? 'Fair play: 100 is your own usual, and more is better.' : settings.fair && match.rows.some((x) => isGuest(x.id)) ? 'Fair play needs everyone to have a name, so this goes by the score.' : settings.fair ? `Fair play starts after three goes each. ${match.rows.filter((x) => x.need).map((x) => `${x.name} needs ${x.need} more`).join(', ')}.` : ''}</p></div> : done.ending?.board?.length ? <ol className="board">{done.ending.board.map((x) => <li key={x.name}><span>{x.place}</span>{dot(x.name)}<div className="who-won">{x.name}{x.note && <small>{x.note}</small>}</div><em>{x.big}</em></li>)}</ol> : ft ? <Rounds run={done} /> : <RunPicture run={done} />}
+        {ran && <p className="tally">{ran}</p>}
         {!match && m && !shared(done) && <ul className="notes">{f?.score != null && <li>{f.score > 102 ? `${f.score - 100}% better than your usual` : f.score < 98 ? `${100 - f.score}% off your usual` : 'Right on your usual'}</li>}{ft && <li>{ft.cost > 15 ? `Being tired cost you ${s2(ft.cost)} a light` : ft.cost < -15 ? `You got quicker as you went, by ${s2(-ft.cost)} a light` : 'Tired, you were as quick as fresh'}</li>}{done.covered && <li>{distance(done.covered)}</li>}{notes(done).slice(0, ft || done.covered || f?.score != null ? 2 : 3).map((n) => <li key={n}>{n}</li>)}</ul>}
         <footer><button className="go" onClick={() => { runner.dismissFinished(); setFound(null); void start(drill, next ?? here[0]); }}>{next ? `${next.name}, your go` : 'Again'}</button><button className="line" onClick={leave}>Something else</button></footer>
       </div></main>);

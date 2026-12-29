@@ -1,3 +1,4 @@
+import type { PodColorId } from '../ble/protocol';
 import type { AthleteProfile, SessionRecord } from './drills';
 
 /** Ready-made players for visitors. They can play and win, but they are nobody in particular, so nothing is kept for them. */
@@ -19,4 +20,24 @@ export function toKeep(s: SessionRecord, played: AthleteProfile[], together: boo
   if (!real.length) return null;
   const lead = isGuest(s.athleteId) ? real[0] : null;
   return { ...s, ...(lead && { athleteId: lead.id, athleteName: lead.name }), ...(s.with && { with: real.map((p) => p.id) }) };
+}
+
+/** Red is never a player: it means wrong, or burnt. */
+export const PLAYER_COLOURS: PodColorId[] = ['blue', 'yellow', 'green', 'magenta', 'white', 'violet', 'cyan', 'amber'];
+/** One colour each, never shared. People get their own if it is free, in playing order. `n` adds spares for pods nobody has. */
+export function coloursFor(people: { colour?: PodColorId }[], n = people.length): PodColorId[] {
+  const got: (PodColorId | undefined)[] = [];
+  for (const p of people) got.push(p.colour && PLAYER_COLOURS.includes(p.colour) && !got.includes(p.colour) ? p.colour : undefined);
+  const spare = PLAYER_COLOURS.filter((c) => !got.includes(c));
+  return Array.from({ length: Math.max(n, people.length) }, (_, i) => got[i] ?? spare.shift() ?? 'white');
+}
+
+/** The last ten times exactly these people played this game: how many each has won. A tie between everyone is nobody's win. */
+export function tally(all: SessionRecord[], s: SessionRecord, people: AthleteProfile[]): string {
+  if (!s.match || s.match.who.length < 2 || s.match.who.some(isGuest)) return '';
+  const key = (x: SessionRecord) => `${x.drillId.split('~')[0]}|${[...x.match!.who].sort().join()}`, same = all.filter((x) => x.match && key(x) === key(s)).sort((a, b) => b.finishedAt - a.finishedAt).slice(0, 10);
+  if (same.length < 2) return '';
+  const tied = (x: SessionRecord) => x.match!.won.length === x.match!.who.length, ties = same.filter(tied).length;
+  const rows = s.match.who.map((id) => ({ name: people.find((p) => p.id === id)?.name ?? 'Someone', n: same.filter((x) => !tied(x) && x.match!.won.includes(id)).length })).sort((a, b) => b.n - a.n);
+  return `Last ${same.length} games: ${rows.map((r) => `${r.name} ${r.n}`).join(', ')}${ties ? `, and ${ties} ${ties === 1 ? 'tie' : 'ties'}` : ''}`;
 }

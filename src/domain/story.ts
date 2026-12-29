@@ -1,4 +1,4 @@
-import type { SessionRecord } from './drills';
+import type { HitRecord, SessionRecord } from './drills';
 
 // What a run says about you, in words. Everything here is worked out from the hits.
 const s2 = (ms: number) => `${(ms / 1000).toFixed(2)}s`;
@@ -68,26 +68,27 @@ export function winnerOf(scores: [string, number][], how: 'most' | 'least'): { n
 /** Who looks after which pod in Hot potato: pods are dealt out in order. */
 export const guards = (people: string[], slots: number[]): [string, number[]][] => people.map((p, i) => [p, slots.filter((_, k) => k % people.length === i)]);
 
-export interface Ending { head: string; lead: string }
+export interface Ending { head: string; lead: string; /** Seats that won. */ won: number[]; board: { name: string; big: string; note?: string; place: number }[] }
 export function ending(s: SessionRecord, live: { roster: { id: string; slot: number }[]; buzzerScores: Record<string, number>; caught: number[]; p1Score: number; p2Score: number }, names: string[]): Ending | null {
-  const colours = ['Cyan', 'Amber', 'Green', 'Magenta', 'Violet', 'Blue'], who = (i: number) => names[i] ?? colours[i % 6];
-  if (s.mode === 'versus_2p') {
-    const { p1Hits: a, p2Hits: b } = s.stats;
-    return { head: a === b ? 'A draw' : `${who(a > b ? 0 : 1)} wins`, lead: `${who(0)} ${a}, ${who(1)} ${b}` };
-  }
-  if (s.mode === 'tug_of_war') return { head: `${who(live.p1Score > live.p2Score ? 0 : 1)} wins`, lead: 'Pulled every light over' };
+  const who = (i: number) => names[i] ?? `Player ${i + 1}`, slots = live.roster.map((r) => r.slot);
+  /** How quick one person was, whatever the game was really about. */
+  const speed = (mine: (h: HitRecord) => boolean) => { const t = s.hits.filter((h) => h.outcome === 'hit' && h.reactionMs && mine(h)).map((h) => h.reactionMs!); return t.length ? `${(mean(t) / 1000).toFixed(2)}s a hit` : undefined; };
+  const end = (scores: number[], show: (n: number) => string, note: (i: number) => string | undefined, lead: string, best = Math.max(...scores)): Ending => {
+    const won = scores.flatMap((v, i) => (v === best ? [i] : [])), w = won.map(who);
+    return { head: won.length === scores.length ? 'A tie' : w.length > 1 ? `${list(w)} win` : `${w[0]} wins`, lead, won, board: scores.map((v, i) => ({ name: who(i), big: show(v), note: note(i), place: 1 + scores.filter((o) => o > v).length })).sort((x, y) => x.place - y.place) };
+  };
+  if (s.mode === 'versus_2p') return end([s.stats.p1Hits, s.stats.p2Hits], String, (i) => speed((h) => h.player === i + 1), 'Most lights wins.');
+  if (s.mode === 'tug_of_war') return end([live.p1Score, live.p2Score], (n) => (n ? 'Won' : ''), () => undefined, 'Pulled every light over.');
   if (s.mode === 'quiz_buzzer') {
-    const scores = live.roster.map((r, i): [string, number] => [who(i), live.buzzerScores[r.id] ?? 0]).filter(([, n], i) => n > 0 || i < names.length).sort((a, b) => b[1] - a[1]);
-    if (!scores.some((x) => x[1])) return { head: 'No points', lead: 'Nobody got one right' };
-    const w = winnerOf(scores, 'most');
-    return { head: w.tie ? 'A tie' : `${w.names[0]} wins`, lead: `${w.tie ? `${list(w.names)}. ` : ''}${scores.map(([n, v]) => `${n} ${v}`).join(', ')}` };
+    const n = Math.max(names.length, ...live.roster.map((r, i) => (live.buzzerScores[r.id] ? i + 1 : 0))), scores = Array.from({ length: n }, (_, i) => live.buzzerScores[live.roster[i]?.id] ?? 0);
+    if (!scores.some(Boolean)) return { head: 'No points', lead: 'Nobody got one right.', won: [], board: [] };
+    return end(scores, String, (i) => speed((h) => h.podSlot === slots[i]), 'Most right answers wins.');
   }
   if (s.mode === 'hot_potato') {
-    const passed = `Passed ${s.stats.totalHits} ${s.stats.totalHits === 1 ? 'time' : 'times'}`;
-    if (names.length < 2) return { head: 'Boom!', lead: `${passed}. Pod ${live.caught.join(', then pod ')} blew.` };
-    const g = guards(names, live.roster.map((r) => r.slot)), burnt = g.map(([n, pods]): [string, number] => [n, live.caught.filter((c) => pods.includes(c)).length]);
-    const w = winnerOf(burnt, 'most');
-    return { head: `${list(w.names)} got burnt`, lead: `${burnt.map(([n, v]) => `${n} ${v}`).join(', ')}. ${passed}.` };
+    const passed = `Passed ${s.stats.totalHits} ${s.stats.totalHits === 1 ? 'time' : 'times'}.`;
+    if (names.length < 2) return { head: 'Boom!', lead: `${passed} Pod ${live.caught.join(', then pod ')} blew.`, won: [], board: [] };
+    const g = guards(names, slots), burnt = g.map(([, pods]) => 0 - live.caught.filter((c) => pods.includes(c)).length), worst = winnerOf(g.map(([n], i) => [n, burnt[i]]), 'least');
+    return end(burnt, (n) => (n ? `Burnt ${n === -1 ? 'once' : n === -2 ? 'twice' : `${-n} times`}` : 'Safe'), (i) => speed((h) => g[i][1].includes(h.podSlot)), worst.names.length === names.length ? `Everyone got burnt the same. ${passed}` : `${list(worst.names)} got burnt most. ${passed}`);
   }
   return null;
 }

@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import type { AthleteProfile, DrillConfig, SessionRecord } from '../domain/drills';
 import { table, points } from '../domain/fair';
 import { placesOf, seats, TOGETHER, type Plan } from '../domain/plan';
-import { isGuest } from '../domain/people';
+import { COLOUR } from '../domain/questions';
+import { coloursFor, isGuest } from '../domain/people';
 import { coverOf, mark } from './covers';
 import { whose } from './Play';
+import { party } from './party';
 import { say, settings } from './settings';
 
 export interface Night { plan: Plan; steps: DrillConfig[]; people: AthleteProfile[]; at: number; turn: number; pts: Record<string, number>; turns: SessionRecord[]; note: string; /** Seconds until it carries on by itself. 0 waits for a press. */ wait: number; rests: number[] }
@@ -27,7 +29,7 @@ export function SessionScreen({ night, slots, go, skip, end, again }: { night: N
   const over = night.at >= night.steps.length, d = night.steps[night.at], solo = night.people.length < 2, rows = standings(night), who = night.people[night.turn], group = d && TOGETHER.includes(d.mode);
   const [left, setLeft] = useState(over ? 0 : night.wait), won = rows.filter((r) => r.place === 1).map((r) => r.name);
   useEffect(() => {
-    if (over) { say(solo ? 'All done. Well played' : won.length > 1 ? `It’s a tie between ${won.join(' and ')}` : `${won[0]} wins!`); return; }
+    if (over) { if (!solo) party(coloursFor(night.people).filter((_, i) => won.includes(night.people[i].name))); say(solo ? 'All done. Well played' : won.length > 1 ? `It’s a tie between ${won.join(' and ')}` : `${won[0]} wins!`); return; }
     say(`${night.note ? `${night.note}. ` : ''}${solo ? '' : group ? 'Everyone, ' : `${who.name}, `}${night.turn === 0 || solo ? `${night.at ? 'next, ' : ''}${coverOf(d).name}` : 'your go'}`);
   }, [night.at, night.turn]);
   useEffect(() => { if (left <= 0) return; const t = setTimeout(() => { if (left === 1) go(true); setLeft(left - 1); }, 1000); return () => clearTimeout(t); }, [left]);
@@ -42,7 +44,7 @@ export function SessionScreen({ night, slots, go, skip, end, again }: { night: N
     <div className="result" key={`${night.at}.${night.turn}`}><header><span>{night.plan.name}, {night.at + 1} of {night.steps.length}</span></header>
       {night.note && <p className="lead">{night.note}</p>}
       <h1>{c.name}</h1>
-      <p className="lead">{group ? (d.mode === 'hot_potato' ? `Everyone. ${whose(night.people, slots)}` : d.mode === 'quiz_buzzer' ? `Everyone. ${night.people.map((p, i) => `${p.name} pod ${i + 1}`).join(', ')}` : `${night.people[0].name} is blue, ${night.people[1]?.name} is amber`) : solo ? c.line : `${who.name}, your go`}</p>
+      <p className="lead">{group ? (d.mode === 'hot_potato' ? `Everyone. ${whose(night.people, slots)}` : d.mode === 'quiz_buzzer' ? `Everyone. ${night.people.map((p, i) => `${p.name} pod ${i + 1}`).join(', ')}` : coloursFor(night.people).slice(0, 2).map((k, i) => `${night.people[i].name} is ${COLOUR[k].toLowerCase()}`).join(', ')) : solo ? c.line : `${who.name}, your go`}</p>
       {left > 0 && <p className="lead">{group || solo ? `Starts in ${left}` : `Lights come on in ${left}. Hit one to start`}</p>}
       {!solo && (night.at > 0) ? <ol className="board">{rows.map((r) => <li key={r.name}><span>{r.place}</span>{r.name}<b>{r.pts}</b></li>)}</ol> : <svg viewBox="-20 -40 340 340" className="picture" aria-hidden="true">{c.art}</svg>}
       <footer><button className="go" onClick={() => { setLeft(0); go(false); }}>Go</button><button className="line" onClick={() => { setLeft(0); skip(); }}>Skip</button><button className="line" onClick={end}>End</button></footer></div>);

@@ -27,8 +27,10 @@ export interface DrillConfig {
   id: string;
   /** route mode: pod slots in the order they light */
   route?: number[];
-  /** Lights that warn you. Hot potato heats up unless this is false. In Hotter, colder a hidden pod stays dark unless this is true. */
+  /** Hotter, colder: a hidden pod lights up as you get close. */
   glow?: boolean;
+  /** Hot potato's lights: blue to red as the fuse burns, the colour of whoever's pod it is, or one colour with no warning at all. */
+  potato?: 'heat' | 'own' | 'blind';
   /** What quiz pods ask about. */
   quiz?: Quiz;
   /** The gap between rounds is hard work, not rest. */
@@ -89,6 +91,8 @@ export interface AthleteProfile {
   name: string;
   /** So the quiz asks the right questions. */
   age?: Age;
+  /** Their colour on the pods, when nobody ahead of them has it. */
+  colour?: PodColorId;
 }
 
 export interface SessionStats {
@@ -133,7 +137,9 @@ export interface SessionRecord {
   /** Everyone who played, when it was more than one person. */
   with?: string[];
   /** How a game between people ended. */
-  ending?: { head: string; lead: string };
+  ending?: { head: string; lead: string; board?: { name: string; big: string; note?: string; place: number }[] };
+  /** Who was in this game together and who won it, so there can be a running score. */
+  match?: { who: string[]; won: string[] };
   transportKind: 'capacitor' | 'web-bluetooth' | 'virtual';
   hits: HitRecord[];
   stats: SessionStats;

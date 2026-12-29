@@ -17,6 +17,8 @@ export type StartMode = 'now' | 'on_hit';
 export interface StartDrillOptions {
   startMode?: StartMode;
   athlete?: AthleteProfile;
+  /** Everyone in it, in seat order, for games that deal the pods out. */
+  players?: { name: string; colour: PodColorId }[];
 }
 
 export interface TapFeedback {
@@ -32,6 +34,8 @@ export interface ActiveCue {
   colorId: PodColorId;
   role: 'target' | 'distractor' | 'p1' | 'p2' | 'sequence';
   litAtMs: number;
+  /** A pod starts its own clock again when its colour changes. This is what went before. */
+  earlierMs?: number;
   timeoutId?: ReturnType<typeof setTimeout>;
 }
 
@@ -89,6 +93,8 @@ export interface LiveSessionState {
   roster: { id: string; slot: number; name: string }[];
   /** Numbers of pods that dropped out during this game. */
   dropped: number[];
+  /** Hot potato: the pod that just blew, and whose it was, while it is showing. */
+  boom: { slot: number; name?: string } | null;
   /** Hot potato: the pod that blew, one for each round. */
   caught: number[];
   /** The latest drop, for the caller to say. Outlives the game when the drop ended it. */
@@ -147,6 +153,7 @@ export class DrillRunner {
   private buzzerLocked = false;
   private hotPotatoEndPerfMs = 0;
   private hotPotatoFuseMs = 1;
+  private players: { name: string; colour: PodColorId }[] = [];
   private hotPotatoPodId: string | null = null;
   private tugFrontier = 0;
   private asked = new Set<string>();
@@ -179,6 +186,7 @@ export class DrillRunner {
       );
     }
 
+    this.players = options.players ?? [];
     const startMode = options.startMode ?? 'now';
     this.activeAthlete = options.athlete ?? { id: 'athlete-default', name: 'Me' };
     this.sessionStartedAt = Date.now();
@@ -965,10 +973,11 @@ export class DrillRunner {
       }
       audioCues.countdownTick(drill.soundEnabled);
       // With no warning, the ticking must not give it away either.
-      const nextGap = drill.glow === false ? 700 : Math.max(140, Math.min(700, Math.round(left * 0.08)));
-      const cue = this.hotPotatoPodId ? this.activeCues.get(this.hotPotatoPodId) : null, heat = this.potatoHeat();
+      const nextGap = drill.potato === 'blind' ? 700 : Math.max(140, Math.min(700, Math.round(left * 0.08)));
+      const cue = this.hotPotatoPodId ? this.activeCues.get(this.hotPotatoPodId) : null, heat = this.potatoHeat(this.hotPotatoPodId);
       if (cue && this.hotPotatoPodId && cue.colorId !== heat) {
         cue.colorId = heat;
+        cue.earlierMs = performance.now() - cue.litAtMs;
         this.sayHeat(heat);
         void this.manager.setColor(this.hotPotatoPodId, POD_COLORS[heat].rgb, heat, true);
       }
@@ -986,14 +995,22 @@ export class DrillRunner {
     if (!pod) return;
 
     this.hotPotatoPodId = pod.id;
-    const colorId = this.potatoHeat();
+    const colorId = this.potatoHeat(pod.id);
     this.sayHeat(colorId);
     this.lightPod(pod, colorId, 'target', true);
   }
 
+  /** Whose pod is it? Pods are dealt out in order, one player after another. */
+  private owner(podId: string | null) {
+    const i = this.state.roster.findIndex((r) => r.id === podId);
+    return i < 0 || !this.players.length ? undefined : this.players[i % this.players.length];
+  }
+
   /** Cool blue, then amber, then red as the fuse burns. How long the fuse is stays a secret. */
-  private potatoHeat(): PodColorId {
-    if (this.state.drill?.glow === false) return 'amber';
+  private potatoHeat(podId: string | null): PodColorId {
+    const how = this.state.drill?.potato;
+    if (how === 'own') return this.owner(podId)?.colour ?? 'amber';
+    if (how === 'blind') return 'amber';
     const left = (this.hotPotatoEndPerfMs - performance.now()) / this.hotPotatoFuseMs;
     return left > 0.6 ? 'blue' : left > 0.25 ? 'amber' : 'red';
   }
@@ -1014,9 +1031,15 @@ export class DrillRunner {
     const caughtPod = pods.find((p) => p.id === this.hotPotatoPodId);
 
     if (caughtPod) this.state.caught = [...this.state.caught, caughtPod.slot];
-    for (const p of pods) {
-      void this.manager.setColor(p.id, POD_COLORS.red.rgb, 'red', false);
+    // Only the pod that was caught goes red, and it keeps flashing, so everyone can see whose it was.
+    for (const p of pods) if (p.id !== caughtPod?.id) void this.manager.turnOff(p.id);
+    const red = () => { if (caughtPod) void this.manager.setColor(caughtPod.id, POD_COLORS.red.rgb, 'red', false); };
+    red();
+    for (let i = 1; i <= 3; i++) {
+      this.schedule(() => { if (caughtPod) void this.manager.turnOff(caughtPod.id); }, i * 500 - 180);
+      this.schedule(red, i * 500);
     }
+    this.state.boom = caughtPod ? { slot: caughtPod.slot, name: this.owner(caughtPod.id)?.name } : null;
     audioCues.error(drill.soundEnabled);
     this.state.cuePrompt = caughtPod
       ? `BOOM! ${caughtPod.name.toUpperCase()} CAUGHT!`
@@ -1026,8 +1049,9 @@ export class DrillRunner {
 
     this.schedule(() => {
       void this.manager.turnOffAll();
+      this.state.boom = null;
       this.completeRound();
-    }, 1400);
+    }, 3200);
   }
 
   private startTugOfWar(): void {
@@ -1210,7 +1234,7 @@ export class DrillRunner {
     const hwMs = ev.packet.reactionMs;
     const hardwareTimed = hwMs > 0 && hwMs < 60000;
     const reactionMs = hardwareTimed
-      ? hwMs
+      ? Math.round(hwMs + (cue.earlierMs ?? 0))
       : Math.max(1, Math.round(ev.receivedAtMs - cue.litAtMs));
 
     if (drill.mode === 'quiz_pods') return this.answer(pod, reactionMs, hardwareTimed);
@@ -1457,6 +1481,7 @@ export class DrillRunner {
       roster: [],
       dropped: [],
       caught: [],
+      boom: null,
       dropNote: null,
     };
   }

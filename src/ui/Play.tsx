@@ -8,6 +8,7 @@ import type { AthleteProfile } from '../domain/drills';
 import type { DrillRunner, LiveSessionState } from '../engine/DrillRunner';
 import { audioCues } from '../engine/audio';
 import { COLOUR } from '../domain/questions';
+import { coloursFor } from '../domain/people';
 import { guards } from '../domain/story';
 import { coverOf } from './covers';
 import { Floor } from './Floor';
@@ -17,7 +18,6 @@ import { say, settings } from './settings';
 const HEX: Record<PodColorId, string> = { cyan: '#0a7f99', green: '#0a7a3f', red: '#b51d1d', amber: '#ffb21a', blue: '#1d3bd1', yellow: '#ffe14a', magenta: '#b8186f', violet: '#6a2bc4', white: '#ffffff' };
 export const SAYS = COLOUR;
 const dark = (c: PodColorId) => c === 'amber' || c === 'white' || c === 'yellow';
-const SEATS: PodColorId[] = ['cyan', 'amber', 'green', 'magenta', 'violet', 'blue'];
 
 export const whose = (here: AthleteProfile[], slots: number[]) => guards(here.map((p) => p.name), slots).filter(([, s]) => s.length).map(([n, s]) => `${n} has ${s.length > 2 ? `${s.slice(0, -1).join(', ')} and ${s.at(-1)}` : s.join(' and ')}`).join('. ');
 
@@ -42,7 +42,7 @@ export function useCaller(live: LiveSessionState, names: string[]) {
     if (d.mode === 'survival' && live.survivalLives < a.survivalLives) say(live.survivalLives === 1 ? 'Last life' : `${live.survivalLives} left`);
     if (d.mode === 'memory_sequence' && a.watchingSequence && !live.watchingSequence) say('Your turn');
     if (live.buzzerWinner && !a.buzzerWinner) say(names[live.buzzerWinner.podSlot - 1] ?? POD_COLORS[live.buzzerWinner.colorId].name);
-    if (live.cuePrompt.startsWith('BOOM') && !a.cuePrompt.startsWith('BOOM')) say('Boom!');
+    if (live.cuePrompt.startsWith('BOOM') && !a.cuePrompt.startsWith('BOOM')) say(live.boom ? `Boom! ${live.boom.name ? `${live.boom.name}, ` : ''}pod ${live.boom.slot}` : 'Boom!');
   }, [live, names]);
 }
 
@@ -50,6 +50,7 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
   const d = live.drill!, c = coverOf(d), m = d.mode;
   const name = (i: number, col: PodColorId) => here[i]?.name ?? POD_COLORS[col].name;
   useCaller(live, here.map((p) => p.name));
+  const seat = coloursFor(here, 8);
   const duel = m === 'versus_2p' || m === 'tug_of_war', run = live.phase === 'running';
   const flood: PodColorId | null = !run ? null : live.buzzerWinner?.colorId ?? (['color_hunt', 'go_no_go', 'hot_potato'].includes(m) ? live.cuePromptColor : null);
   const style = flood && !(m === 'hot_potato' && flood === 'amber') ? { background: HEX[flood], color: dark(flood) ? '#121633' : '#fff', '--ink': dark(flood) ? '#121633' : '#fff' } as React.CSSProperties : undefined;
@@ -61,7 +62,7 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
   else if (m === 'color_hunt' && live.cuePromptColor) big = POD_COLORS[live.cuePromptColor].name;
   else if (m === 'go_no_go' && live.cuePrompt.startsWith('HOLD')) big = 'Freeze';
   else if (m === 'memory_sequence') { big = String(live.sequenceLength); under = live.watchingSequence ? 'Watch' : `Your turn, ${live.sequenceLength - live.sequenceProgress} to go`; }
-  else if (m === 'hot_potato') { big = live.cuePrompt.startsWith('BOOM') ? 'Boom!' : flood === 'red' ? 'Quick!' : 'Pass it'; under = d.rounds > 1 ? `Round ${live.currentRound} of ${live.totalRounds}` : ''; }
+  else if (m === 'hot_potato') { big = live.cuePrompt.startsWith('BOOM') ? 'Boom!' : flood === 'red' ? 'Quick!' : 'Pass it'; under = live.boom ? `${live.boom.name ? `${live.boom.name} was left holding` : 'It was'} pod ${live.boom.slot}` : d.rounds > 1 ? `Round ${live.currentRound} of ${live.totalRounds}` : ''; }
   else if (m === 'quiz_buzzer') { const w = live.buzzerWinner; big = w ? name(w.podSlot - 1, w.colorId) : 'Ask away'; under = w ? `First, in ${(w.reactionMs / 1000).toFixed(2)}s` : 'First to hit their pod answers'; }
   else if (m === 'quiz_pods' && live.question) { big = live.question.text; under = `Question ${live.question.n} of ${d.targetHits}`; }
   else if (m === 'route') under = `of ${d.targetHits}`;
@@ -73,19 +74,19 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
     <div className="play" style={style} data-virtual={virtual || undefined}>
       {duel && live.phase !== 'countdown' && live.phase !== 'armed' && (
         <div className="halves" style={{ gridTemplateColumns: `${Math.max(18, Math.min(82, tug))}fr ${Math.max(18, Math.min(82, 100 - tug))}fr` }}>
-          {(['cyan', 'amber'] as const).map((k, i) => <div key={k} style={{ background: HEX[k], color: i ? '#121633' : '#fff' }}><b>{m === 'tug_of_war' ? '' : live.hits.filter((h) => h.outcome === 'hit' && h.player === i + 1).length}</b><span>{name(i, k)}</span></div>)}
+          {seat.slice(0, 2).map((k, i) => <div key={k} style={{ background: HEX[k], color: dark(k) ? '#121633' : '#fff' }}><b>{m === 'tug_of_war' ? '' : live.hits.filter((h) => h.outcome === 'hit' && h.player === i + 1).length}</b><span>{name(i, k)}</span></div>)}
         </div>)}
       {run && left != null && !['survival', 'all_out', 'route'].includes(m) && <div className="time" style={{ transform: `scaleX(${left / total})` }} />}
       <header><span>{duel ? '' : here.length > 1 && (['hot_potato', 'quiz_buzzer'].includes(m) || d.quiz?.together) ? c.name : here[0].name}</span>{m === 'survival' && run && <span className="lives" aria-label={`${live.survivalLives} lives left`}>{[1, 2, 3].map((n) => <i key={n} data-on={n <= live.survivalLives || undefined} />)}</span>}<SoundButton /></header>
       {(!duel || !run) && <div className="now" data-quiz={(m === 'quiz_pods' && run) || undefined}><strong data-long={big.length > 3 || undefined} data-wordy={big.length > 24 || undefined} style={big.length > 6 ? { fontSize: `min(${Math.floor(150 / big.length)}vw, 130px)` } : undefined}>{big}</strong><p>{under}</p></div>}
       {m === 'quiz_pods' && run && live.question && <ul className="answers">{live.question.options.map((o) => <li key={o.podId} data-out={o.out || undefined} data-right={(live.question!.done && o.right) || undefined} style={{ background: HEX[o.colorId], color: dark(o.colorId) ? '#121633' : '#fff' }}>{o.text !== SAYS[o.colorId] && <span>{SAYS[o.colorId]}</span>}<b>{o.text}</b></li>)}</ul>}
-      {virtual && <Floor pods={pods} line={m === 'tug_of_war'} />}
+      {(virtual || (live.boom && pods.some((p) => settings.spots[p.id]))) && <Floor pods={pods} line={m === 'tug_of_war'} />}
       <footer>
         {m === 'quiz_buzzer' && live.buzzerWinner && <><button className="go" onClick={() => runner.resetBuzzerRound(true)}>Right</button><button className="line" onClick={() => runner.resetBuzzerRound(false)}>Wrong</button></>}
         {m === 'quiz_pods' && run && <button className="line" disabled={live.question?.done} onClick={() => runner.skipQuestion()}>Skip</button>}
         <button className="line" onClick={() => void runner.stop(m === 'quiz_buzzer')}>{m === 'quiz_buzzer' ? 'Finish' : 'Stop'}</button>
       </footer>
-      {m === 'quiz_buzzer' && Object.keys(live.buzzerScores).length > 0 && <ol className="scores">{live.roster.filter((p) => live.buzzerScores[p.id]).map((p) => <li key={p.id}>{name(p.slot - 1, SEATS[(p.slot - 1) % 6])} <b>{live.buzzerScores[p.id]}</b></li>)}</ol>}
+      {m === 'quiz_buzzer' && Object.keys(live.buzzerScores).length > 0 && <ol className="scores">{live.roster.filter((p) => live.buzzerScores[p.id]).map((p) => <li key={p.id}>{name(p.slot - 1, seat[(p.slot - 1) % 8])} <b>{live.buzzerScores[p.id]}</b></li>)}</ol>}
     </div>);
 }
 

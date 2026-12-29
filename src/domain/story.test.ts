@@ -29,15 +29,16 @@ test('notes name the slower side and stay quiet on tiny runs', () => {
 });
 test('buzzers: a tie is a tie, and people with no points are still named', () => {
   const s = run([], { mode: 'quiz_buzzer' });
-  expect(ending(s, { ...live, buzzerScores: { p1: 1, p2: 1 } }, ['Sam', 'Alex', 'Mia'])).toEqual({ head: 'A tie', lead: 'Sam and Alex. Sam 1, Alex 1, Mia 0' });
+  expect(ending(s, { ...live, buzzerScores: { p1: 1, p2: 1 } }, ['Sam', 'Alex', 'Mia'])).toMatchObject({ head: 'Sam and Alex win', won: [0, 1], board: [{ name: 'Sam', big: '1', place: 1 }, { name: 'Alex', place: 1 }, { name: 'Mia', big: '0', place: 3 }] });
   expect(ending(s, { ...live, buzzerScores: { p3: 2 } }, ['Sam', 'Alex', 'Mia'])!.head).toBe('Mia wins');
   expect(ending(s, live, ['Sam', 'Alex'])!.head).toBe('No points');
 });
-test('hot potato names who got burnt', () => {
+test('hot potato names the winner, who got burnt, and how quick each person was', () => {
   expect(guards(['Sam', 'Alex'], [1, 2, 3, 4])).toEqual([['Sam', [1, 3]], ['Alex', [2, 4]]]);
-  const s = run([], { mode: 'hot_potato' });
-  expect(ending(s, { ...live, caught: [2, 4, 1] }, ['Sam', 'Alex'])).toMatchObject({ head: 'Alex got burnt' });
-  expect(ending(s, { ...live, caught: [1, 2] }, ['Sam', 'Alex'])!.head).toBe('Sam and Alex got burnt');
+  const s = run([hit(1, 400), hit(3, 600), hit(2, 900)], { mode: 'hot_potato' });
+  expect(ending(s, { ...live, caught: [2, 4, 1] }, ['Sam', 'Alex'])).toMatchObject({ head: 'Sam wins', won: [0], lead: expect.stringMatching(/^Alex got burnt most/), board: [{ name: 'Sam', big: 'Burnt once', note: '0.50s a hit' }, { name: 'Alex', big: 'Burnt twice', note: '0.90s a hit' }] });
+  expect(ending(s, { ...live, caught: [1] }, ['Sam', 'Alex', 'Mia'])).toMatchObject({ head: 'Alex and Mia win', won: [1, 2] });
+  expect(ending(s, { ...live, caught: [1, 2] }, ['Sam', 'Alex'])).toMatchObject({ head: 'A tie', won: [0, 1] });
   expect(ending(s, { ...live, caught: [3] }, ['Me'])!.head).toBe('Boom!');
 });
 test('tug of war goes to whoever pulled the last light, whatever the hit count', () => {

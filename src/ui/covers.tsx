@@ -70,7 +70,7 @@ export function facts(d: DrillConfig) {
   if (d.mode === 'hot_cold_radar') return d.glow ? 'Find them all. The pod lights up as you get close' : 'Find them all. The pods stay dark';
   if (d.mode === 'quiz_pods') return `${d.targetHits} questions. ${quizName(d.quiz ?? { kind: 'times' })}`;
   if (d.mode === 'quiz_buzzer') return 'As long as you like';
-  if (d.mode === 'hot_potato') return `${d.rounds} ${d.rounds === 1 ? 'round' : 'rounds'}. ${d.glow === false ? 'No warning' : 'Heats up'}`;
+  if (d.mode === 'hot_potato') return `${d.rounds} ${d.rounds === 1 ? 'round' : 'rounds'}. ${d.potato === 'blind' ? 'No warning' : d.potato === 'own' ? 'Your own colours' : 'Heats up'}`;
   if (d.mode === 'tug_of_war') return 'First to win';
   if (d.mode === 'survival') return 'Three misses';
   if (d.mode === 'memory_sequence') return `Up to ${d.targetHits}`;
