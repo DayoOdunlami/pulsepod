@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import type { AthleteProfile } from '../domain/drills';
-import { GUESTS } from '../domain/people';
-import { addAthlete, renameAthlete, unusedMe } from '../storage/store';
+import { GUESTS, isGuest } from '../domain/people';
+import { AGES, type Age } from '../domain/questions';
+import { addAthlete, renameAthlete, setAthleteAge, unusedMe } from '../storage/store';
+import { keep, settings } from './settings';
 import { Sheet } from './Sheets';
 
 type People = { all: AthleteProfile[]; here: AthleteProfile[]; setHere: (ids: string[]) => void };
@@ -27,12 +29,20 @@ export function AddName({ all, here, setHere, setAll }: People & { setAll: (a: A
   }}><input name="n" maxLength={16} placeholder="Add a name" aria-label="Add a name" autoComplete="off" /><button className="line">Add</button></form>;
 }
 
-export function WhoSheet({ all, here, setHere, setAll, close }: People & { setAll: (a: AthleteProfile[]) => void; close: () => void }) {
+/** An age group for each person, so a three year old and a grown up can play the same quiz. */
+function Ages({ list, changed }: { list: AthleteProfile[]; changed: (a?: AthleteProfile[]) => void }) {
+  const set = (id: string, v: string) => { const age = (v || undefined) as Age | undefined; if (!isGuest(id)) return changed(setAthleteAge(id, age)); const g = { ...settings.guestAge }; if (age) g[id] = age; else delete g[id]; keep({ guestAge: g }); changed(); };
+  return <ul className="ages">{list.map((p) => <li key={p.id}><label>{p.name}<select value={p.age ?? ''} aria-label={`Age of ${p.name}`} onChange={(e) => set(p.id, e.target.value)}><option value="">Not set</option>{AGES.map(([a, n]) => <option key={a} value={a}>{n}</option>)}</select></label></li>)}</ul>;
+}
+
+export function WhoSheet({ all, here, setHere, setAll, redraw, close }: People & { setAll: (a: AthleteProfile[]) => void; redraw: () => void; close: () => void }) {
   return (
     <Sheet title="Who’s playing?" close={close}>
       <p>Tap everyone who is in. They take turns in that order.</p>
       <div className="people"><Names list={all} here={here} setHere={setHere} /></div>
       <AddName all={all} here={here} setHere={setHere} setAll={setAll} />
+      <h3>Ages</h3><p>So the quiz asks each person the right questions.</p>
+      <Ages list={here} changed={(a) => (a ? setAll(a) : redraw())} />
       <h3>Just visiting</h3><p>Ready to play, with no name needed. Their scores are not kept.</p>
       <div className="people"><Names list={GUESTS} here={here} setHere={setHere} /></div>
     </Sheet>);
@@ -42,5 +52,6 @@ export function WhoSheet({ all, here, setHere, setAll, close }: People & { setAl
 export function EditNames({ all, here, setHere, setAll, remove }: People & { setAll: (a: AthleteProfile[]) => void; remove: (id: string) => AthleteProfile[] }) {
   const [drop, setDrop] = useState('');
   return <>{all.map((p) => <form key={p.id} onSubmit={(e) => e.preventDefault()}><input defaultValue={p.name} maxLength={16} aria-label={`Name for ${p.name}`} onBlur={(e) => { const n = e.target.value.trim(); if (n && n !== p.name) setAll(renameAthlete(p.id, n)); }} />{all.length > 1 && <button type="button" className="text" onClick={() => { if (drop !== p.id) return setDrop(p.id); setAll(remove(p.id)); setHere(here.map((h) => h.id).filter((i) => i !== p.id)); setDrop(''); }}>{drop === p.id ? 'Really?' : 'Remove'}</button>}</form>)}
-    <AddName all={all} here={here} setHere={setHere} setAll={setAll} /></>;
+    <AddName all={all} here={here} setHere={setHere} setAll={setAll} />
+    <h3>Ages</h3><p>So the quiz asks each person the right questions.</p><Ages list={all} changed={(a) => a && setAll(a)} /></>;
 }

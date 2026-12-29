@@ -1,3 +1,4 @@
+import type { Age } from '../domain/questions';
 import type {
   ArenaFormation,
   AthleteProfile,
@@ -106,6 +107,13 @@ export function addAthlete(name: string): { athletes: AthleteProfile[]; created:
 
 export function renameAthlete(id: string, name: string): AthleteProfile[] {
   const to = name.trim().slice(0, 24), next = loadAthletes().map((a) => (a.id === id && to ? { ...a, name: to } : a));
+  put(ATHLETES_KEY, next);
+  changed('person', id);
+  return next;
+}
+
+export function setAthleteAge(id: string, age?: Age): AthleteProfile[] {
+  const next = loadAthletes().map((a) => (a.id === id ? { ...a, age } : a));
   put(ATHLETES_KEY, next);
   changed('person', id);
   return next;

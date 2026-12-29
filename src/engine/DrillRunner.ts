@@ -910,8 +910,10 @@ export class DrillRunner {
     const answers = shuffle([q.right, ...q.wrong.slice(0, pods.length - 1)]), seat = shuffle(pods).slice(0, answers.length).sort((a, b) => a.slot - b.slot);
     for (const id of this.quizColour.keys()) if (!pods.some((p) => p.id === id)) this.quizColour.delete(id);
     for (const p of pods) if (!this.quizColour.has(p.id)) this.quizColour.set(p.id, drill.targetColors.find((c) => ![...this.quizColour.values()].includes(c)) ?? 'white');
-    this.state.question = { n: this.askedCount, text: q.text, say: q.say, silent: q.silent, done: false, options: seat.map((p, i) => ({ podId: p.id, slot: p.slot, colorId: this.quizColour.get(p.id)!, text: answers[i], right: answers[i] === q.right, out: false })) };
-    seat.forEach((p) => this.lightPod(p, this.quizColour.get(p.id)!, 'target', false));
+    // When the answer is a colour, each pod lights in the colour it stands for.
+    const paint = (p: PodState, i: number): PodColorId => (q.colours ? q.colours[[q.right, ...q.wrong].indexOf(answers[i])] : this.quizColour.get(p.id)!);
+    this.state.question = { n: this.askedCount, text: q.text, say: q.say, silent: q.silent, done: false, options: seat.map((p, i) => ({ podId: p.id, slot: p.slot, colorId: paint(p, i), text: answers[i], right: answers[i] === q.right, out: false })) };
+    seat.forEach((p, i) => this.lightPod(p, paint(p, i), 'target', false));
     this.emit();
   }
 

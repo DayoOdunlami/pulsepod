@@ -19,7 +19,8 @@ import { keepInStep, watch } from '../sync/sync';
 import { check, type Update } from './updates';
 import { HistoryPage } from './History';
 import { PodsButton, SearchButton, SoundButton, Tabs, type Tab } from './Quick';
-import { quizKey } from '../domain/quiz';
+import { youngest } from '../domain/questions';
+import { quizKey, shared } from '../domain/quiz';
 import { fair, table } from '../domain/fair';
 import { order, pickFor, suits, type Entry } from '../domain/find';
 import { fit, TOGETHER, type Plan } from '../domain/plan';
@@ -40,7 +41,8 @@ const huntRun = (d: DrillConfig, f: { pod: PodState; ms: number }[], who: Athlet
 };
 
 // Words people might use for a game that are not in its name.
-const HINTS: Record<string, string> = { speed_reflex: 'reaction speed quick fast sprint', fresh: 'hyrox fitness tired work endurance', route: 'order pattern agility course', home_base: 'footwork agility feet middle', go_no_go: 'green stop freeze focus', color_hunt: 'color listen focus', survival: 'lives endurance', all_out: 'sprint clear race', hot_cold_radar: 'hide seek find lost warmer', quiz_pods: 'times tables maths math spelling learn school sums', quiz_buzzer: 'trivia questions buzzer', hot_potato: 'bomb pass party', tug_of_war: 'pull line battle', versus_2p: 'versus battle race', memory_sequence: 'memory simon remember pattern' };
+const HINTS: Record<string, string> = { speed_reflex: 'reaction speed quick fast sprint', fresh: 'hyrox fitness tired work endurance', route: 'order pattern agility course', home_base: 'footwork agility feet middle', go_no_go: 'green stop freeze focus', color_hunt: 'color listen focus', survival: 'lives endurance', all_out: 'sprint clear race', hot_cold_radar: 'hide seek find lost warmer', quiz_pods: 'age toddler general knowledge colours trivia animals times tables maths math spelling learn school sums', quiz_buzzer: 'trivia questions buzzer', hot_potato: 'bomb pass party', tug_of_war: 'pull line battle', versus_2p: 'versus battle race', memory_sequence: 'memory simon remember pattern' };
+const guest = (id: string) => { const g = GUESTS.find((p) => p.id === id); return g && { ...g, age: settings.guestAge[id] }; };
 const NIGHT = { '--bg': '#121633', '--on': '#ffffff', '--tint': '#c3caf2', '--deep': '#121633', '--pop': '#ffd91a' } as React.CSSProperties;
 
 export function App() {
@@ -56,8 +58,8 @@ export function App() {
   const sessions = useMemo(() => runs.map((s) => { const n = people.find((p) => p.id === s.athleteId)?.name; return n && n !== s.athleteName ? { ...s, athleteName: n } : s; }), [runs, people]);
   // Train and Games are two decks. Each remembers where he left it.
   const [tab, setTab] = useState<Tab>(settings.tab), [zone, setZone] = useState<'Train' | 'Games'>(settings.tab === 'Games' ? 'Games' : 'Train'), [spot, setSpot] = useState(settings.at);
-  const [poster, setPoster] = useState(false), [only, setOnly] = useState(0), [why, setWhy] = useState(''), [fold, setFold] = useState(''), [who, setWho] = useState(''), [turns, setTurns] = useState<SessionRecord[]>([]), [night, setNight] = useState<Night | null>(null);
-  const here = useMemo(() => { const h = settings.here.map((i) => people.find((p) => p.id === i) ?? GUESTS.find((p) => p.id === i)).filter((p) => !!p); return h.length ? h : [people[0]]; }, [people, settings.here]);
+  const [poster, setPoster] = useState(false), [only, setOnly] = useState(0), [why, setWhy] = useState(''), [fold, setFold] = useState(''), [who, setWho] = useState(''), [turns, setTurns] = useState<SessionRecord[]>([]), [night, setNight] = useState<Night | null>(null), [going, setGoing] = useState<AthleteProfile | null>(null);
+  const here = useMemo(() => { const h = settings.here.map((i) => people.find((p) => p.id === i) ?? guest(i)).filter((p) => !!p); return h.length ? h : [people[0]]; }, [people, settings.here, settings.guestAge]);
   const every = useMemo(() => [...mine, ...ORDER.map((m) => PRESET_DRILLS.find((d) => (d.work ? 'fresh' : d.mode) === m)!)].map((d) => edits[d.id] ?? d), [mine, edits]);
   const inZone = every.filter((d) => coverFor(d).zone === zone), narrowed = zone === 'Games' ? only : 0;
   const drills = useMemo(() => order(inZone.filter((d) => suits(coverFor(d), narrowed)), settings.sort[zone] ?? 'standard', sessions, here.map((p) => p.id)), [every, zone, narrowed, settings.sort, sessions, here]);
@@ -104,18 +106,21 @@ export function App() {
     tried.current = Date.now(); void connect('back');
   }, [pods, live.phase]);
 
-  const start = async (d = drill, athlete = here[0], onTap = onHit) => {
-    enoughNow.current = true; setErr(''); setHow(false); setFound(null); runner.dismissFinished(); keep({ last: d.id });
+  const start = async (d0 = drill, athlete = here[0], onTap = onHit) => {
+    // A session gives points to each person, so there a quiz is always in turns.
+    const d = night && d0.quiz?.together ? { ...d0, quiz: { ...d0.quiz, together: false } } : d0;
+    setGoing(athlete); enoughNow.current = true; setErr(''); setHow(false); setFound(null); runner.dismissFinished(); keep({ last: d.id });
     if (podManager.getPods().length < d.minPods) return setOpen('pods');
     if (!night && turns[0] && (turns[0].drillId !== variant(d).id || turns.length >= here.length)) setTurns([]);
     if (d.mode === 'hot_cold_radar') return setHunt(true);
     const v = variant(d), n = podManager.getPods().length;
+    if (d.quiz) v.quiz = { ...d.quiz, age: d.quiz.age ?? (d.quiz.together ? youngest(here) : athlete.age ?? 'kids') };
     if (d.mode === 'route' && !d.route?.length) v.targetHits = Math.max(1, Math.round(d.targetHits / n)) * n;
     try { await runner.start({ ...v, soundEnabled: settings.sound, voiceEnabled: settings.voice && d.mode === 'color_hunt' }, { athlete, startMode: onTap && d.mode !== 'quiz_buzzer' ? 'on_hit' : 'now' }); } catch (e) { setErr((e as Error).message); }
   };
   // Every finished run comes through here: name the winner, save it, say it.
   const record = (s: SessionRecord) => {
-    const group = !mark(s) || s.mode === 'hot_cold_radar', here = night ? night.people : seats(s);
+    const group = !mark(s) || shared(s), here = night ? night.people : seats(s);
     if (!mark(s)) s.ending = ending(s, live, here.length > 1 ? here.map((p) => p.name) : []) ?? undefined;
     if (group && here.length > 1) s.with = here.map((p) => p.id);
     howFar(s);
@@ -125,7 +130,7 @@ export function App() {
     const aloud = (x: string) => x.replace(/s$/, ' seconds');
     if (!m) return say(s.ending?.head ?? 'Done');
     const mineNow = `${aloud(m.big)}. ${s.dropped ? '' : !old ? 'Nice start.' : m.v > mark(old)!.v ? 'New best!' : `Best is ${aloud(mark(old)!.big)}`}`;
-    if (here.length < 2 || s.mode === 'hot_cold_radar') return say(mineNow);
+    if (here.length < 2 || shared(s)) return say(mineNow);
     const match = turns[0]?.drillId === s.drillId && !turns.some((t) => t.athleteId === s.athleteId) ? [...turns, s] : [s]; setTurns(match);
     if (match.length < here.length) return say(mineNow);
     const t = table(r.sessions, match, mark, settings.fair), top = t.rows.filter((x) => x.place === 1).map((x) => x.name);
@@ -155,19 +160,19 @@ export function App() {
   if (room === 'new') return <main className="app"><MeasureRoom pods={pods} onCancel={() => { setRoom(null); setOpen('pods'); }} onDone={(l) => { if (!saveLayout(l)) setErr('This phone is full, so that room was not saved.'); standIn(l); setRoom(null); setOpen('pods'); }} /></main>;
   if (room) return <main className="app"><GuideRoom layout={room} pods={pods} onCancel={() => { setRoom(null); setOpen('pods'); }} onDone={() => { standIn(room); setRoom(null); }} /></main>;
   if (hunt) return <main className="app" style={vars}><Hunt glow={!!drill.glow} pods={pods} virtual={virtual} onStop={() => setHunt(false)} onDone={(f) => { setHunt(false); const s = huntRun(drill, f, here[0], virtual); setFound(s); record(s); }} /></main>;
-  if (live.phase !== 'idle' && !done && live.drill) return <main className="app" style={paint(coverOf(live.drill))}><Play live={live} runner={runner} pods={pods} virtual={virtual} here={night ? (night.steps[night.at] && night.people.length > 1 && !['quiz_buzzer', 'hot_potato', 'tug_of_war', 'versus_2p'].includes(live.drill.mode) ? [night.people[night.turn]] : night.people) : seats(live.drill)} /></main>;
+  if (live.phase !== 'idle' && !done && live.drill) return <main className="app" style={paint(coverOf(live.drill))}><Play live={live} runner={runner} pods={pods} virtual={virtual} here={night ? (night.steps[night.at] && night.people.length > 1 && !['quiz_buzzer', 'hot_potato', 'tug_of_war', 'versus_2p'].includes(live.drill.mode) ? [night.people[night.turn]] : night.people) : TOGETHER.includes(live.drill.mode) || live.drill.quiz?.together || !going ? seats(live.drill) : [going]} /></main>;
   if (night) return <main className="app" style={paint(night.steps[night.at] ? coverOf(night.steps[night.at]) : cover)}><SessionScreen key={`${night.at}.${night.turn}`} night={night} slots={pods.map((p) => p.slot)} end={() => setNight(null)} again={() => plan(night.plan)}
     skip={() => setNight({ ...night, at: night.at + 1, turn: 0, turns: [], note: '', wait: 0 })} go={(byItself) => { setNight({ ...night, wait: 0 }); void start(night.steps[night.at], night.people[night.turn], byItself && night.people.length > 1); }} /></main>;
   if (done) {
-    const m = mark(done), b = m && best(sessions, done.drillId, done.athleteId, done.id), next = m && here.length > 1 && done.mode !== 'hot_cold_radar' ? here[(here.findIndex((p) => p.id === done.athleteId) + 1) % here.length] : null, f = m && settings.fair ? fair(sessions, done, mark) : null, match = next && turns.some((t) => t.id === done.id) && turns.length > 1 ? table(sessions, turns, mark, settings.fair) : null, whole = !!match && turns.length >= here.length, ft = freshAndTired(done);
+    const m = mark(done), b = m && best(sessions, done.drillId, done.athleteId, done.id), next = m && here.length > 1 && !shared(done) ? here[(here.findIndex((p) => p.id === done.athleteId) + 1) % here.length] : null, f = m && settings.fair ? fair(sessions, done, mark) : null, match = next && turns.some((t) => t.id === done.id) && turns.length > 1 ? table(sessions, turns, mark, settings.fair) : null, whole = !!match && turns.length >= here.length, ft = freshAndTired(done);
     const c = coverFor(done);
     return (
       <main className="app" style={vars}><div className="result">
-        <header><span>{m && done.mode !== 'hot_cold_radar' ? done.athleteName : c.name}</span></header>
+        <header><span>{m && !shared(done) ? done.athleteName : c.name}</span></header>
         <h1 data-num={!!m || undefined}>{m?.big ?? done.ending?.head ?? 'Done'}</h1>
         <p className="lead">{m ? `${m.unit}. ${done.dropped ? 'A pod dropped out, so this one does not count as a best.' : !b ? 'First one on the wall.' : m.v > mark(b)!.v ? `New best, was ${mark(b)!.big}.` : `Your best is ${mark(b)!.big}.`}` : done.ending?.lead}</p>
         {match ? <div className="match"><h2>{whole ? `${match.rows.filter((x) => x.place === 1).map((x) => x.name).join(' and ')} ${match.rows.filter((x) => x.place === 1).length > 1 ? 'tie' : 'wins'}${match.byFair ? ' on fair play' : ''}` : 'So far'}</h2><ol className="board">{match.rows.map((x) => <li key={x.id}><span>{x.place}</span>{x.name}<em>{x.big}</em>{match.byFair && <b>{x.score}</b>}</li>)}</ol><p>{match.byFair ? 'Fair play: 100 is your own usual, and more is better.' : settings.fair && match.rows.some((x) => isGuest(x.id)) ? 'Fair play needs everyone to have a name, so this goes by the score.' : settings.fair ? `Fair play starts after three goes each. ${match.rows.filter((x) => x.need).map((x) => `${x.name} needs ${x.need} more`).join(', ')}.` : ''}</p></div> : ft ? <Rounds run={done} /> : <RunPicture run={done} />}
-        {!match && m && done.mode !== 'hot_cold_radar' && <ul className="notes">{f?.score != null && <li>{f.score > 102 ? `${f.score - 100}% better than your usual` : f.score < 98 ? `${100 - f.score}% off your usual` : 'Right on your usual'}</li>}{ft && <li>{ft.cost > 15 ? `Being tired cost you ${s2(ft.cost)} a light` : ft.cost < -15 ? `You got quicker as you went, by ${s2(-ft.cost)} a light` : 'Tired, you were as quick as fresh'}</li>}{done.covered && <li>{distance(done.covered)}</li>}{notes(done).slice(0, ft || done.covered || f?.score != null ? 2 : 3).map((n) => <li key={n}>{n}</li>)}</ul>}
+        {!match && m && !shared(done) && <ul className="notes">{f?.score != null && <li>{f.score > 102 ? `${f.score - 100}% better than your usual` : f.score < 98 ? `${100 - f.score}% off your usual` : 'Right on your usual'}</li>}{ft && <li>{ft.cost > 15 ? `Being tired cost you ${s2(ft.cost)} a light` : ft.cost < -15 ? `You got quicker as you went, by ${s2(-ft.cost)} a light` : 'Tired, you were as quick as fresh'}</li>}{done.covered && <li>{distance(done.covered)}</li>}{notes(done).slice(0, ft || done.covered || f?.score != null ? 2 : 3).map((n) => <li key={n}>{n}</li>)}</ul>}
         <footer><button className="go" onClick={() => { runner.dismissFinished(); setFound(null); void start(drill, next ?? here[0]); }}>{next ? `${next.name}, your go` : 'Again'}</button><button className="line" onClick={leave}>Something else</button></footer>
       </div></main>);
   }
@@ -179,10 +184,10 @@ export function App() {
     ...every.map((d) => { const c = coverOf(d); return { kind: 'Play' as const, name: c.name, words: `${c.line} ${c.zone} ${HINTS[d.work ? 'fresh' : d.mode] ?? ''}`, note: `${c.zone}. ${c.people}`, seat: { min: c.min, max: c.max }, drill: d, go: () => unfold(d) }; }),
     ...people.map((p) => ({ kind: 'People' as const, name: p.name, words: 'history runs records', note: 'See how they are doing', go: () => { visit('History'); setWho(p.id); setOpen(''); } })),
     setting('Sound', 'volume mute quiet caller voice beeps speak loud', 'All sound, the caller and beeps', 'Settings', 'Sound and looks'), setting('Colours', 'look theme dark night day posters', 'Posters, night or day', 'Settings', 'Sound and looks'), setting('Fair play', 'handicap score children usual', 'Score everyone against their own usual', 'Settings', 'Sound and looks'),
-    setting('Family code', 'sync share other devices phone tablet', 'See the same runs on every device', 'Settings', 'Other devices'), setting('Keep a copy', 'backup save restore export', 'Save or bring back every run', 'Settings', 'Keep a copy'), setting('Players', 'names add rename remove person', 'Add, rename or remove people', 'Settings', 'Players'), setting('Updates', 'version install new', 'See if there is a new version', 'Settings', 'Updates'),
+    setting('Family code', 'sync share other devices phone tablet', 'See the same runs on every device', 'Settings', 'Other devices'), setting('Keep a copy', 'backup save restore export', 'Save or bring back every run', 'Settings', 'Keep a copy'), setting('Players', 'names add rename remove person age', 'Add, rename or remove people', 'Settings', 'Players'), setting('Updates', 'version install new', 'See if there is a new version', 'Settings', 'Updates'),
     setting('Brightness', 'light dim bright night sunshine', 'How bright the pods are', 'pods', 'Brightness'), setting('Find pods', 'connect bluetooth add battery charge number', 'Connect, number and check charge', 'pods', ''), setting('Measure the room', 'camera distance map metres layout', 'How far apart the pods are', 'pods', 'The room'), setting('Hit check', 'sensitivity force double tap test', 'What a pod can feel', 'pods', 'Hit check'),
   ];
-  const playing = seats(drill), filled = playing.slice(here.length), rowNote = filled.length ? `Needs ${cover.min === 2 ? 'two' : cover.min}, so ${filled.map((p) => p.name).join(' and ')} fills in` : here.length > playing.length ? `Two at a time. ${playing.map((p) => p.name).join(' and ')} play first` : '';
+  const playing = seats(drill), filled = playing.slice(here.length), rowNote = filled.length ? `Needs ${cover.min === 2 ? 'two' : cover.min}, so ${filled.map((p) => p.name).join(' and ')} fills in` : here.length > playing.length ? `Two at a time. ${playing.map((p) => p.name).join(' and ')} play first` : ['mix', 'know'].includes(drill.quiz?.kind ?? '') && !drill.quiz?.age && here.some((p) => !p.age) ? `No age yet for ${here.filter((p) => !p.age).map((p) => p.name).slice(0, 2).join(' and ')}. Tap Add` : '';
   const whoRow = (note = '') => <WhoRow all={people} here={here} setHere={setHere} add={() => setOpen('who')} note={note} />;
   const shut = () => { setOpen(''); setFold(''); };
   return (
@@ -210,7 +215,7 @@ export function App() {
       {open === 'rules' && <><RulesSheet drill={drill} pods={pods} onHit={onHit} setOnHit={setOnHit} set={(d) => setEdits((e) => ({ ...e, [d.id]: d }))} saved={(d) => { setMine(loadCustomDrills()); setEdits((e) => { const n = { ...e }; delete n[d.id]; delete n[drill.id]; return n; }); setOpen(''); unfold(d); }} close={() => setOpen('')} />{drill.isCustom && <button className="text bin" onClick={() => { setMine(deleteCustomDrill(drill.id)); setOpen(''); }}>Delete {drill.name}</button>}</>}
       {open === 'tools' && <ToolsSheet zone={zone} only={only} setOnly={setOnly} setSort={(x) => keep({ sort: { ...settings.sort, [zone]: x } })} redraw={again} close={() => setOpen('')} />}
       {open === 'search' && <SearchSheet entries={entries} close={() => setOpen('')} />}
-      {open === 'who' && <WhoSheet all={people} here={here} setHere={setHere} setAll={setPeople} close={() => setOpen('')} />}
+      {open === 'who' && <WhoSheet all={people} here={here} setHere={setHere} setAll={setPeople} redraw={again} close={() => setOpen('')} />}
       {open === 'plans' && <PlansSheet who={whoRow()} zone={zone} find={preset} all={every} pods={pods.length} people={here.length} own={settings.plans} save={(p) => { keep({ plans: [...settings.plans, p] }); again(); }} drop={(id) => { keep({ plans: settings.plans.filter((p) => p.id !== id) }); again(); }} go={plan} close={() => setOpen('')} />}
     </main></FoldAt.Provider>);
 }

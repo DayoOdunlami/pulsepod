@@ -1,4 +1,5 @@
 import type { PodColorId } from '../ble/protocol';
+import type { Age } from './questions';
 import type { Quiz } from './quiz';
 
 export type DrillWorld = 'train' | 'play';
@@ -86,6 +87,8 @@ export type ArenaFormation = 'grid' | 'arc' | 'court' | 'line' | 'star';
 export interface AthleteProfile {
   id: string;
   name: string;
+  /** So the quiz asks the right questions. */
+  age?: Age;
 }
 
 export interface SessionStats {
@@ -220,7 +223,7 @@ export const MODE_LABELS: Record<DrillMode, { label: string; summary: string; wo
 
 export const PRESET_DRILLS: DrillConfig[] = [
   {
-    id: 'preset-quiz-pods', name: 'Quiz pods', subtitle: 'Lumo asks, each pod is an answer', world: 'play', mode: 'quiz_pods', isCustom: false, quiz: { kind: 'times', tables: [2, 5, 10] },
+    id: 'preset-quiz-pods', name: 'Quiz pods', subtitle: 'Lumo asks, each pod is an answer', world: 'play', mode: 'quiz_pods', isCustom: false, quiz: { kind: 'mix' },
     minPods: 2, targetColors: ['blue', 'green', 'amber', 'magenta'], distractorColor: 'red', distractorChance: 0, player2Color: 'amber',
     simultaneousLights: 4, transition: 'hit', lightTimeoutMs: 60000, delayMinMs: 0, delayMaxMs: 0,
     endCondition: 'hits', durationSec: 120, targetHits: 10, rounds: 1, restSec: 10, soundEnabled: true, voiceEnabled: false,

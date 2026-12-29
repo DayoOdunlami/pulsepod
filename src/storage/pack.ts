@@ -3,7 +3,7 @@ import type { PodColorId } from '../ble/protocol';
 
 // A run is mostly hits, and written out in full they fill the phone's storage in a few hundred runs.
 // Packed, the same space holds thousands, so nothing ever has to be thrown away.
-const COLOURS: PodColorId[] = ['cyan', 'green', 'red', 'amber', 'blue', 'magenta', 'violet', 'white'];
+const COLOURS: PodColorId[] = ['cyan', 'green', 'red', 'amber', 'blue', 'magenta', 'violet', 'white', 'yellow'];
 const OUTCOMES: HitRecord['outcome'][] = ['hit', 'miss', 'false_tap'];
 type Hit = [pod: number, colour: number, outcome: number, ms: number | null, atMs: number, timed: 0 | 1, round: number, player: number];
 export type Packed = Omit<SessionRecord, 'hits' | 'stats'> & { p: [string, number, string][]; h: Hit[]; seq: number };

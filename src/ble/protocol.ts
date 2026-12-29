@@ -41,7 +41,8 @@ export type PodColorId =
   | 'blue'
   | 'magenta'
   | 'white'
-  | 'violet';
+  | 'violet'
+  | 'yellow';
 
 export interface PodColorDef {
   id: PodColorId;
@@ -58,6 +59,7 @@ export const POD_COLORS: Record<PodColorId, PodColorDef> = {
   blue: { id: 'blue', name: 'Blue', rgb: { r: 0, g: 60, b: 255 }, hex: '#3b82f6' },
   magenta: { id: 'magenta', name: 'Magenta', rgb: { r: 255, g: 0, b: 190 }, hex: '#ec4899' },
   violet: { id: 'violet', name: 'Violet', rgb: { r: 150, g: 0, b: 255 }, hex: '#a855f7' },
+  yellow: { id: 'yellow', name: 'Yellow', rgb: { r: 255, g: 215, b: 0 }, hex: '#ffe600' },
   white: { id: 'white', name: 'White', rgb: { r: 255, g: 255, b: 255 }, hex: '#f8fafc' },
 };
 

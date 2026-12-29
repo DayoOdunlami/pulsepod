@@ -7,15 +7,16 @@ import type { PodState } from '../ble/types';
 import type { AthleteProfile } from '../domain/drills';
 import type { DrillRunner, LiveSessionState } from '../engine/DrillRunner';
 import { audioCues } from '../engine/audio';
+import { COLOUR } from '../domain/questions';
 import { guards } from '../domain/story';
 import { coverOf } from './covers';
 import { Floor } from './Floor';
 import { SoundButton } from './Quick';
 import { say, settings } from './settings';
 
-const HEX: Record<PodColorId, string> = { cyan: '#0a7f99', green: '#0a7a3f', red: '#b51d1d', amber: '#ffb21a', blue: '#1d3bd1', magenta: '#b8186f', violet: '#6a2bc4', white: '#ffffff' };
-export const SAYS: Partial<Record<PodColorId, string>> = { blue: 'Blue', green: 'Green', amber: 'Orange', magenta: 'Pink', white: 'White' };
-const dark = (c: PodColorId) => c === 'amber' || c === 'white';
+const HEX: Record<PodColorId, string> = { cyan: '#0a7f99', green: '#0a7a3f', red: '#b51d1d', amber: '#ffb21a', blue: '#1d3bd1', yellow: '#ffe14a', magenta: '#b8186f', violet: '#6a2bc4', white: '#ffffff' };
+export const SAYS = COLOUR;
+const dark = (c: PodColorId) => c === 'amber' || c === 'white' || c === 'yellow';
 const SEATS: PodColorId[] = ['cyan', 'amber', 'green', 'magenta', 'violet', 'blue'];
 
 export const whose = (here: AthleteProfile[], slots: number[]) => guards(here.map((p) => p.name), slots).filter(([, s]) => s.length).map(([n, s]) => `${n} has ${s.length > 2 ? `${s.slice(0, -1).join(', ')} and ${s.at(-1)}` : s.join(' and ')}`).join('. ');
@@ -75,9 +76,9 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
           {(['cyan', 'amber'] as const).map((k, i) => <div key={k} style={{ background: HEX[k], color: i ? '#121633' : '#fff' }}><b>{m === 'tug_of_war' ? '' : live.hits.filter((h) => h.outcome === 'hit' && h.player === i + 1).length}</b><span>{name(i, k)}</span></div>)}
         </div>)}
       {run && left != null && !['survival', 'all_out', 'route'].includes(m) && <div className="time" style={{ transform: `scaleX(${left / total})` }} />}
-      <header><span>{duel ? '' : here.length > 1 && ['hot_potato', 'quiz_buzzer'].includes(m) ? c.name : here[0].name}</span>{m === 'survival' && run && <span className="lives" aria-label={`${live.survivalLives} lives left`}>{[1, 2, 3].map((n) => <i key={n} data-on={n <= live.survivalLives || undefined} />)}</span>}<SoundButton /></header>
-      {(!duel || !run) && <div className="now" data-quiz={(m === 'quiz_pods' && run) || undefined}><strong data-long={big.length > 3 || undefined} style={big.length > 6 ? { fontSize: `min(${Math.floor(150 / big.length)}vw, 130px)` } : undefined}>{big}</strong><p>{under}</p></div>}
-      {m === 'quiz_pods' && run && live.question && <ul className="answers">{live.question.options.map((o) => <li key={o.podId} data-out={o.out || undefined} data-right={(live.question!.done && o.right) || undefined} style={{ background: HEX[o.colorId], color: dark(o.colorId) ? '#121633' : '#fff' }}><span>{SAYS[o.colorId]}</span><b>{o.text}</b></li>)}</ul>}
+      <header><span>{duel ? '' : here.length > 1 && (['hot_potato', 'quiz_buzzer'].includes(m) || d.quiz?.together) ? c.name : here[0].name}</span>{m === 'survival' && run && <span className="lives" aria-label={`${live.survivalLives} lives left`}>{[1, 2, 3].map((n) => <i key={n} data-on={n <= live.survivalLives || undefined} />)}</span>}<SoundButton /></header>
+      {(!duel || !run) && <div className="now" data-quiz={(m === 'quiz_pods' && run) || undefined}><strong data-long={big.length > 3 || undefined} data-wordy={big.length > 24 || undefined} style={big.length > 6 ? { fontSize: `min(${Math.floor(150 / big.length)}vw, 130px)` } : undefined}>{big}</strong><p>{under}</p></div>}
+      {m === 'quiz_pods' && run && live.question && <ul className="answers">{live.question.options.map((o) => <li key={o.podId} data-out={o.out || undefined} data-right={(live.question!.done && o.right) || undefined} style={{ background: HEX[o.colorId], color: dark(o.colorId) ? '#121633' : '#fff' }}>{o.text !== SAYS[o.colorId] && <span>{SAYS[o.colorId]}</span>}<b>{o.text}</b></li>)}</ul>}
       {virtual && <Floor pods={pods} line={m === 'tug_of_war'} />}
       <footer>
         {m === 'quiz_buzzer' && live.buzzerWinner && <><button className="go" onClick={() => runner.resetBuzzerRound(true)}>Right</button><button className="line" onClick={() => runner.resetBuzzerRound(false)}>Wrong</button></>}

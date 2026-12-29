@@ -11,6 +11,7 @@ import { saveCopy } from './backup';
 import { layoutSpanMetres, RoomMap, type Layout } from '../measure';
 import { roomNow, standIn } from './room';
 import { FamilyCode } from './FamilyCode';
+import { AGES } from '../domain/questions';
 import { quizName, readOwn, usable, type Quiz } from '../domain/quiz';
 import { coverOf } from './covers';
 import { Floor } from './Floor';
@@ -153,7 +154,9 @@ export function RulesSheet({ drill, pods, onHit, set, setOnHit, saved, close }: 
 function QuizRules({ quiz, set }: { quiz: Quiz; set: (q: Quiz) => void }) {
   const tables = quiz.tables ?? [2, 5, 10], [text, setText] = useState((quiz.own ?? []).map((x) => `${x.q} = ${x.a}`).join('\n')), own = readOwn(text);
   return <>
-    <Pick<Quiz['kind']> label="Ask about" now={quiz.kind} options={[['times', 'Times tables'], ['sums', 'Adding and taking away'], ['spelling', 'Spelling'], ['own', 'Our own']]} set={(kind) => set({ ...quiz, kind: kind as Quiz['kind'] })} />
+    <Pick<Quiz['kind']> label="Ask about" now={quiz.kind} options={[['mix', 'A mix'], ['know', 'General knowledge'], ['times', 'Times tables'], ['sums', 'Adding and taking away'], ['spelling', 'Spelling'], ['own', 'Our own']]} set={(kind) => set({ ...quiz, kind: kind as Quiz['kind'] })} />
+    {(quiz.kind === 'mix' || quiz.kind === 'know') && <><Pick label="Questions for" now={quiz.age ?? ''} options={[['', quiz.together ? 'The youngest' : 'Each person’s age'], ...AGES]} set={(age) => set({ ...quiz, age: (age || undefined) as Quiz['age'] })} /><p>{quiz.kind === 'mix' ? 'Colours and animals for little ones, up to general knowledge for grown ups, with a bit of maths.' : 'No maths.'} Set ages under Add, next to the names.</p></>}
+    <Pick label="How do you play?" now={!!quiz.together} options={[[false, 'Take turns'], [true, 'All together']]} set={(together) => set({ ...quiz, together })} /><p>{quiz.together ? 'One go for the whole team, and one score.' : 'Everyone gets a go of their own, and the most right wins.'}</p>
     {quiz.kind === 'times' && <fieldset><legend>Which tables?</legend><div className="picks">{Array.from({ length: 11 }, (_, i) => i + 2).map((n) => <button key={n} aria-pressed={tables.includes(n)} onClick={() => { const next = tables.includes(n) ? tables.filter((x) => x !== n) : [...tables, n].sort((a, b) => a - b); if (next.length) set({ ...quiz, tables: next }); }}>{n}</button>)}</div></fieldset>}
     {quiz.kind === 'sums' && <Pick label="Up to" now={quiz.top ?? 20} options={[[10, '10'], [20, '20'], [50, '50'], [100, '100']]} set={(top) => set({ ...quiz, top })} />}
     {quiz.kind === 'spelling' && <><Pick label="Which words?" now={!!quiz.hard} options={[[false, 'Everyday'], [true, 'Harder']]} set={(hard) => set({ ...quiz, hard })} /><p>It says the word. Look at the phone to see the spellings.</p></>}
