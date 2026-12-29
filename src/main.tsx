@@ -1,5 +1,9 @@
 import { createRoot } from 'react-dom/client';
+import './ui/tokens.css';
 import './ui/style.css';
+import './ui/skins/studio.css';
+import './ui/skins/telemetry.css';
+import './ui/skins/floorplay.css';
 import { App } from './ui/App';
 import { bootOk } from './ui/updates';
 void bootOk();

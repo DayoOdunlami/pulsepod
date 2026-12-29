@@ -16,7 +16,7 @@ import { quizName, readOwn, usable, type Quiz } from '../domain/quiz';
 import { coverOf } from './covers';
 import { Floor } from './Floor';
 import { HitCheck } from './HitCheck';
-import { keep, mute, say, settings, type Look } from './settings';
+import { keep, lightingOf, mute, say, settings, SKINS, type Look, type Skin } from './settings';
 import { check, install, NATIVE_VERSION, VERSION, type Update } from './updates';
 
 export function Sheet({ title, close, children, tall }: { tall?: boolean; title: string; close: () => void; children: ReactNode }) {
@@ -106,11 +106,15 @@ export function SettingsPage({ all, here, setAll, setHere, restored, found, redr
       {up?.kind === 'ready' && <div className="fresh"><h3>New version</h3>{updates}</div>}
       <div className="folds">
         <Fold name="Players" now={all.length === 1 ? all[0].name : `${all.length} people`}><p>Pick who is playing inside each game. Here you add, rename or remove people for good.</p><EditNames all={all} here={here} setHere={setHere} setAll={setAll} remove={deleteAthlete} /></Fold>
-        <Fold name="Sound and looks" now={settings.mute ? 'Sound off' : 'Sound on'}>
+        <Fold name="Sound and looks" now={SKINS.find((s) => s[0] === settings.skin)?.[1] ?? 'Pulse Studio'} open>
+      <Pick label="Design" now={settings.skin} options={SKINS} set={(skin: Skin) => { keep({ skin }); redraw(); }} />
+      <Pick label="Games tab design" now={settings.gamesSkin} options={[['', 'Same as Train'], ...SKINS] as ['' | Skin, string][]} set={(gamesSkin: '' | Skin) => { keep({ gamesSkin }); redraw(); }} />
+      {settings.skin === 'posters'
+        ? <Pick label="Lighting" now={settings.look} options={[['posters', 'Posters'], ['day', 'Day'], ['night', 'Night']] as [Look, string][]} set={(look) => { keep({ look }); redraw(); }} />
+        : <Pick label="Lighting" now={lightingOf(settings.look)} options={[['day', 'Day'], ['night', 'Night']] as ['day' | 'night', string][]} set={(m) => { keep({ look: m }); redraw(); }} />}
       <Pick label="All sound" now={!settings.mute} options={[[true, 'On'], [false, 'Off']]} set={(on) => { mute(!on); redraw(); }} />
       {!settings.mute && <><Pick label="Caller" now={settings.voice} options={[[true, 'Speaks'], [false, 'Quiet']]} set={(voice) => { keep({ voice }); redraw(); if (voice) say('Hello'); }} />
         <Pick label="Beeps" now={settings.sound} options={[[true, 'On'], [false, 'Off']]} set={(sound) => { keep({ sound }); redraw(); }} /></>}
-      <Pick label="Colours" now={settings.look} options={[['posters', 'Posters'], ['night', 'Night'], ['day', 'Day']] as [Look, string][]} set={(look) => { keep({ look }); redraw(); }} />
       <Pick label="Fair play" now={settings.fair} options={[[true, 'On'], [false, 'Off']]} set={(fair) => { keep({ fair }); redraw(); }} />
       <p>Everyone is scored against their own usual, so children can beat grown ups. It starts once each person has played a game three times.</p>
           <button className="line wide" onClick={pods}>Pod settings</button></Fold>

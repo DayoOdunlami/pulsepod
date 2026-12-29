@@ -11,7 +11,7 @@ import { best, COVERS, coverFor, coverOf, facts, mark, ORDER, s2 } from './cover
 import { HowItPlays } from './HowItPlays';
 import { Hunt, Play, whose } from './Play';
 import { Rounds, RunPicture } from './RunPicture';
-import { keep, say, settings } from './settings';
+import { activeSkin, keep, lightingOf, say, settings } from './settings';
 import { GuideRoom, MeasureRoom, type Layout } from '../measure';
 import { saveLayout } from '../storage/store';
 import { howFar, standIn } from './room';
@@ -80,7 +80,13 @@ export function App() {
   useEffect(() => { keepInStep(); return watch((_, arrived) => { if (arrived) { setSessions(loadSessions()); setPeople(loadAthletes()); setMine(loadCustomDrills()); } }); }, []);
   const [update, setUpdate] = useState<Update | null>(null);
   useEffect(() => { if (native) void check().then((u) => u.kind === 'ready' && setUpdate(u)); }, []);
-  useEffect(() => { document.documentElement.dataset.look = settings.look; });
+  const currentSkin = activeSkin(tab === 'Train' || tab === 'Games' ? zone : tab);
+  useEffect(() => {
+    const root = document.documentElement.dataset;
+    root.look = settings.look;
+    root.skin = currentSkin;
+    root.mode = lightingOf(settings.look);
+  });
 
   // Listens until every pod it knows is back, or he says that is all of them.
   const enoughNow = useRef(false);
@@ -201,7 +207,7 @@ export function App() {
   const entries: (Entry<() => void> & { kind: 'Play' | 'People' | 'Settings'; note: string; drill?: DrillConfig })[] = open !== 'search' ? [] : [
     ...every.map((d) => { const c = coverOf(d); return { kind: 'Play' as const, name: c.name, words: `${c.line} ${c.zone} ${HINTS[d.work ? 'fresh' : d.mode] ?? ''}`, note: `${c.zone}. ${c.people}`, seat: { min: c.min, max: c.max }, drill: d, go: () => unfold(d) }; }),
     ...people.map((p) => ({ kind: 'People' as const, name: p.name, words: 'history runs records', note: 'See how they are doing', go: () => { visit('History'); setWho(p.id); setOpen(''); } })),
-    setting('Sound', 'volume mute quiet caller voice beeps speak loud', 'All sound, the caller and beeps', 'Settings', 'Sound and looks'), setting('Colours', 'look theme dark night day posters', 'Posters, night or day', 'Settings', 'Sound and looks'), setting('Fair play', 'handicap score children usual', 'Score everyone against their own usual', 'Settings', 'Sound and looks'),
+    setting('Sound', 'volume mute quiet caller voice beeps speak loud', 'All sound, the caller and beeps', 'Settings', 'Sound and looks'), setting('Design & skin', 'skin design theme studio telemetry floorplay posters look dark night day colours', 'Pulse Studio, Telemetry, Floorplay or Posters', 'Settings', 'Sound and looks'), setting('Fair play', 'handicap score children usual', 'Score everyone against their own usual', 'Settings', 'Sound and looks'),
     setting('Family code', 'sync share other devices phone tablet', 'See the same runs on every device', 'Settings', 'Other devices'), setting('Keep a copy', 'backup save restore export', 'Save or bring back every run', 'Settings', 'Keep a copy'), setting('Players', 'names add rename remove person age', 'Add, rename or remove people', 'Settings', 'Players'), setting('Updates', 'version install new', 'See if there is a new version', 'Settings', 'Updates'),
     setting('Brightness', 'light dim bright night sunshine', 'How bright the pods are', 'pods', 'Brightness'), setting('Find pods', 'connect bluetooth add battery charge number', 'Connect, number and check charge', 'pods', ''), setting('Measure the room', 'camera distance map metres layout', 'How far apart the pods are', 'pods', 'The room'), setting('Hit check', 'sensitivity force double tap test', 'What a pod can feel', 'pods', 'Hit check'),
   ];
@@ -213,12 +219,12 @@ export function App() {
   const asMade = (d: DrillConfig) => mine.find((x) => x.id === d.id) ?? PRESET_DRILLS.find((x) => x.id === d.id);
   const shut = () => { setOpen(''); setFold(''); };
   return (
-    <FoldAt.Provider value={fold}><main className="app" style={poster || tab === 'History' || tab === 'Settings' ? vars : NIGHT}>
+    <FoldAt.Provider value={fold}><main className="app" data-zone={tab} data-poster={poster || undefined} style={poster || tab === 'History' || tab === 'Settings' ? vars : NIGHT}>
       {tab === 'History' ? <HistoryPage key={who} who0={who} sessions={sessions} people={people} first={here[0].id} changed={reload} head={head} />
         : tab === 'Settings' ? <SettingsPage all={people} here={here} setAll={setPeople} setHere={setHere} restored={reload} found={update} redraw={again} pods={() => setOpen('pods')} head={head} />
         : <>
       <div className="top">{poster ? <button className="who" onClick={() => { setPoster(false); setWhy(''); }}><span aria-hidden="true">‹ </span>{zone === 'Train' ? 'All training' : 'All games'}</button> : <h2 className="who">{tab}</h2>}{find}<SoundButton key={String(settings.mute)} />{podsNow}</div>
-      {!poster ? <>{update && <button className="news" onClick={() => visit('Settings')}>New version ready. See what’s new</button>}<Shelf zone={zone} drills={drills} total={inZone.length} last={(() => { const l = sessions.find((x) => every.some((d) => d.id === x.drillId.split('~')[0] && coverFor(d).zone === zone)); return l ? inZone.find((d) => d.id === l.drillId.split('~')[0]) ?? null : null; })()} pods={pods.length} here={here} sessions={sessions} keyOf={(d) => variant(d).id} only={narrowed} setOnly={setOnly} openTools={() => setOpen('tools')} go={press} open={(d) => unfold(d)} label={label} pick={pickOne} plans={() => setOpen('plans')} />{err && <p className="toast" role="alert">{err}</p>}</> : <>
+      {!poster ? <>{update && <button className="news" onClick={() => visit('Settings')}>New version ready. See what’s new</button>}<Shelf skin={currentSkin} zone={zone} drills={drills} total={inZone.length} last={(() => { const l = sessions.find((x) => every.some((d) => d.id === x.drillId.split('~')[0] && coverFor(d).zone === zone)); return l ? inZone.find((d) => d.id === l.drillId.split('~')[0]) ?? null : null; })()} pods={pods.length} here={here} sessions={sessions} keyOf={(d) => variant(d).id} only={narrowed} setOnly={setOnly} openTools={() => setOpen('tools')} go={press} open={(d) => unfold(d)} label={label} pick={pickOne} plans={() => setOpen('plans')} />{err && <p className="toast" role="alert">{err}</p>}</> : <>
       <div className="page-of"><div key={zone} className="deck" ref={deck} tabIndex={0} aria-label={`${zone}. Swipe for more`} onKeyDown={(e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); leap.current = true; show(drills[Math.max(0, Math.min(drills.length - 1, at + (e.key === 'ArrowRight' ? 1 : -1)))].id); } }}
         onScroll={(e) => { const el = e.currentTarget, i = Math.round(el.scrollLeft / (el.children[0] as HTMLElement).offsetWidth); if (i !== at && drills[i]) { setWhy(''); show(drills[i].id); } }}>
         {drills.map((d, i) => { const c = coverOf(d), b = best(sessions, variant(d).id, here[0].id), n = seats(d).length, ds = dials(d, n, pods.length), usual = dials(asMade(d) ?? d, n, pods.length), x = i === at ? ds.slice(0, 3).find((q) => q.key === dial) : undefined; return (

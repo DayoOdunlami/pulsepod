@@ -15,11 +15,11 @@ export function RoomMap({ layout }: { layout: Layout }) {
   return (
     <div className="room-map">
       <svg className="measure-map" viewBox="0 0 320 240" role="img" aria-label={`Pod ${from.slot}. ${rest.map((p) => `${gapText(metres(from, p))} from pod ${p.slot}`).join(', ')}`}>
-        {rest.map((p) => { const [x, y] = at(p); return <line key={p.id} x1={fx} y1={fy} x2={x} y2={y} stroke="#fff" strokeWidth="2.5" />; })}
+        {rest.map((p) => { const [x, y] = at(p); return <line key={p.id} x1={fx} y1={fy} x2={x} y2={y} stroke="var(--s-map-ink)" strokeWidth="2.5" />; })}
         {pods.map((p) => { const [x, y] = at(p), on = p === from, wall = Math.abs(p.y - pods[0].y) > 0.35; return (
           <g key={p.id} onClick={() => setPick(p.id)} style={{ cursor: 'pointer' }}><circle cx={x} cy={y} r="26" fill="transparent" />
-            <rect x={x - 18} y={y - 18} width="36" height="36" rx={wall ? 5 : 18} fill={on ? '#fff' : '#121633'} stroke="#fff" strokeWidth="3.5" />
-            <text x={x} y={y + 8} textAnchor="middle" fill={on ? '#121633' : '#fff'} fontFamily="'Big Shoulders Display',sans-serif" fontWeight="900" fontSize="23">{p.slot}</text></g>); })}
+            <rect x={x - 18} y={y - 18} width="36" height="36" rx={wall ? 5 : 18} fill={on ? 'var(--s-map-ink)' : 'var(--s-map-node)'} stroke="var(--s-map-ink)" strokeWidth="3.5" />
+            <text x={x} y={y + 8} textAnchor="middle" fill={on ? 'var(--s-map-node)' : 'var(--s-map-ink)'} fontFamily="var(--font-display)" fontWeight="900" fontSize="23">{p.slot}</text></g>); })}
       </svg>
       {rest.length > 0 && <><p>From pod {from.slot}. Tap another pod to change.{pods.some((p) => Math.abs(p.y - pods[0].y) > 0.35) && ' Square ones are up on a wall.'}</p>
         <ul>{rest.map((p) => <li key={p.id}>to {p.slot}<b>{gapText(metres(from, p))}</b><small>give or take {giveOrTake(from, p)} cm</small></li>)}</ul></>}

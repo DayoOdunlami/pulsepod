@@ -15,7 +15,7 @@ import { Floor } from './Floor';
 import { SoundButton } from './Quick';
 import { say, settings } from './settings';
 
-const HEX: Record<PodColorId, string> = { cyan: '#0a7f99', green: '#0a7a3f', red: '#b51d1d', amber: '#ffb21a', blue: '#1d3bd1', yellow: '#ffe14a', magenta: '#b8186f', violet: '#6a2bc4', white: '#ffffff' };
+const POD_VAR: Record<PodColorId, string> = { cyan: 'var(--pod-cyan)', green: 'var(--pod-green)', red: 'var(--pod-red)', amber: 'var(--pod-amber)', blue: 'var(--pod-blue)', yellow: 'var(--pod-yellow)', magenta: 'var(--pod-magenta)', violet: 'var(--pod-violet)', white: 'var(--pod-white)' };
 export const SAYS = COLOUR;
 const dark = (c: PodColorId) => c === 'amber' || c === 'white' || c === 'yellow';
 
@@ -60,7 +60,9 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
   const sides = live.sides, duel = m === 'versus_2p' || m === 'tug_of_war', run = live.phase === 'running';
   const flood: PodColorId | null = !run ? null : live.buzzerWinner?.colorId ?? (['color_hunt', 'go_no_go', 'hot_potato'].includes(m) ? live.cuePromptColor : null);
   const relay = live.relay, turn = relay && ['running'].includes(live.phase) ? relay.players[relay.turn] : null;
-  const style = turn ? { background: HEX[turn.colour], color: dark(turn.colour) ? '#121633' : '#fff', '--ink': dark(turn.colour) ? '#121633' : '#fff' } as React.CSSProperties : flood && !(m === 'hot_potato' && flood === 'amber') ? { background: HEX[flood], color: dark(flood) ? '#121633' : '#fff', '--ink': dark(flood) ? '#121633' : '#fff' } as React.CSSProperties : undefined;
+  const floodColor = turn ? turn.colour : flood && !(m === 'hot_potato' && flood === 'amber') ? flood : null;
+  const inkDark = floodColor ? dark(floodColor) : false;
+  const style = floodColor ? ({ background: POD_VAR[floodColor] } as React.CSSProperties) : undefined;
 
   let big = String(live.hitCount), under = '';
   if (live.phase === 'countdown') { big = String(live.countdownValue); under = m === 'hot_potato' && here.length > 1 ? whose(here, live.roster.map((r) => r.slot)) : duel ? sides.map((x) => `${x.name} is ${COLOUR[x.colour].toLowerCase()}`).filter((t) => !/team is/.test(t)).join('. ') || sides.map((x) => `${x.name}: ${x.seats.map((i) => here[i]?.name).join(' and ')}`).join('. ') : c.line; }
@@ -79,15 +81,15 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
   const total = d.durationSec * 1000, left = live.remainingMs;
   const tug = m === 'tug_of_war' && run ? (live.tugFrontier / Math.max(1, live.tugTotal)) * 100 : 50;
   return (
-    <div className="play" style={style} data-virtual={virtual || undefined}>
+    <div className="play" style={style} data-flood={floodColor || undefined} data-ink-dark={inkDark ? 'true' : undefined} data-virtual={virtual || undefined}>
       {duel && live.phase !== 'countdown' && live.phase !== 'armed' && (
         <div className="halves" data-n={sides.length} style={sides.length > 2 ? { gridTemplateColumns: `repeat(${sides.length === 4 ? 2 : sides.length}, 1fr)` } : { gridTemplateColumns: `${Math.max(18, Math.min(82, tug))}fr ${Math.max(18, Math.min(82, 100 - tug))}fr` }}>
-          {sides.map(({ colour: k, name: called }, i) => <div key={k} style={{ background: HEX[k], color: dark(k) ? '#121633' : '#fff' }}><b>{m === 'tug_of_war' ? '' : live.hits.filter((h) => h.outcome === 'hit' && h.player === i + 1).length}</b><span>{called}</span></div>)}
+          {sides.map(({ colour: k, name: called }, i) => <div key={k} style={{ background: POD_VAR[k], color: dark(k) ? '#121633' : '#fff' }}><b>{m === 'tug_of_war' ? '' : live.hits.filter((h) => h.outcome === 'hit' && h.player === i + 1).length}</b><span>{called}</span></div>)}
         </div>)}
       {run && left != null && !['survival', 'all_out', 'route'].includes(m) && <div className="time" style={{ transform: `scaleX(${left / total})` }} />}
       <header><span>{duel ? '' : here.length > 1 && (['hot_potato', 'quiz_buzzer'].includes(m) || d.quiz?.together) ? c.name : turn ? 'Last one in wins' : here[0].name}</span>{m === 'survival' && run && <span className="lives" aria-label={`${live.survivalLives} lives left`}>{[1, 2, 3].map((n) => <i key={n} data-on={n <= live.survivalLives || undefined} />)}</span>}<SoundButton /></header>
       {(!duel || !run) && <div className="now" data-quiz={(m === 'quiz_pods' && run) || undefined}><strong data-long={big.length > 3 || undefined} data-wordy={big.length > 24 || undefined} style={big.length > 6 ? { fontSize: `min(${Math.floor(150 / big.length)}vw, 130px)` } : undefined}>{big}</strong><p>{under}</p></div>}
-      {m === 'quiz_pods' && run && live.question && <ul className="answers">{live.question.options.map((o) => <li key={o.podId} data-out={o.out || undefined} data-right={(live.question!.done && o.right) || undefined} style={{ background: HEX[o.colorId], color: dark(o.colorId) ? '#121633' : '#fff' }}>{o.text !== SAYS[o.colorId] && <span>{SAYS[o.colorId]}</span>}<b>{o.text}</b></li>)}</ul>}
+      {m === 'quiz_pods' && run && live.question && <ul className="answers">{live.question.options.map((o) => <li key={o.podId} data-out={o.out || undefined} data-right={(live.question!.done && o.right) || undefined} style={{ background: POD_VAR[o.colorId], color: dark(o.colorId) ? '#121633' : '#fff' }}>{o.text !== SAYS[o.colorId] && <span>{SAYS[o.colorId]}</span>}<b>{o.text}</b></li>)}</ul>}
       {(virtual || (live.boom && pods.some((p) => settings.spots[p.id]))) && <Floor pods={pods} line={m === 'tug_of_war'} />}
       {relay && run && <ul className="in">{relay.players.map((p, i) => <li key={p.name} data-out={!!p.out || undefined} aria-current={i === relay.turn || undefined}>{p.name}<small>{p.out ? 'Out' : p.misses ? `${p.misses} of ${d.misses ?? 1} misses` : p.best ? `${p.best} in a row` : 'In'}</small></li>)}</ul>}
       <footer>
@@ -99,7 +101,7 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
     </div>);
 }
 
-const HEAT = { freezing: ['#1d3bd1', 'Freezing'], cold: ['#0a6c8f', 'Cold'], warm: ['#d97a00', 'Warm'], hot: ['#d6481a', 'Hot'], burning: ['#b51d1d', 'Burning'] } as const;
+const HEAT = { freezing: ['var(--heat-freezing)', 'Freezing'], cold: ['var(--heat-cold)', 'Cold'], warm: ['var(--heat-warm)', 'Warm'], hot: ['var(--heat-hot)', 'Hot'], burning: ['var(--heat-burning)', 'Burning'] } as const;
 // A hidden pod warms up in colour and in brightness, so it is hard to spot from across the room and easy when you are close.
 const GLOW = { freezing: { r: 0, g: 20, b: 80 }, cold: { r: 0, g: 90, b: 120 }, warm: { r: 180, g: 90, b: 0 }, hot: { r: 230, g: 50, b: 0 }, burning: { r: 255, g: 0, b: 0 } };
 // Hotter, colder: the one game where the phone comes with you. The whole screen is the temperature.

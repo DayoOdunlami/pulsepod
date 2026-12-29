@@ -34,8 +34,8 @@ function Line({ runs, now, go }: { runs: SessionRecord[]; now: string; go: (id: 
   const tag = (i: number) => <text key={i} x={Math.max(24, Math.min(316, x(i)))} y={y(v[i]) - 14} textAnchor="middle" fontSize="15" fontWeight="700">{mark(r[i])!.big}</text>;
   return (
     <svg className="trend" viewBox="0 0 340 146" aria-label={`${r.length} runs, best ${mark(r[best])!.big}`}>
-      <polyline points={v.map((n, i) => `${x(i)},${y(n)}`).join(' ')} fill="none" stroke="#7a81a8" strokeWidth="3" strokeLinejoin="round" />
-      {r.map((q, i) => <g key={q.id} role="button" tabIndex={0} aria-label={`${day(q.finishedAt)}, ${mark(q)!.big}`} onClick={() => go(q.id)} onKeyDown={(e) => e.key === 'Enter' && go(q.id)}><rect x={x(i) - 12} y="0" width="24" height="124" fill="transparent" /><circle cx={x(i)} cy={y(v[i])} r={q.id === now ? 9 : 5} fill={q.id === now ? '#1d3bd1' : '#121633'} /></g>)}
+      <polyline points={v.map((n, i) => `${x(i)},${y(n)}`).join(' ')} fill="none" stroke="var(--s-line-strong)" strokeWidth="3" strokeLinejoin="round" />
+      {r.map((q, i) => <g key={q.id} role="button" tabIndex={0} aria-label={`${day(q.finishedAt)}, ${mark(q)!.big}`} onClick={() => go(q.id)} onKeyDown={(e) => e.key === 'Enter' && go(q.id)}><rect x={x(i) - 12} y="0" width="24" height="124" fill="transparent" /><circle cx={x(i)} cy={y(v[i])} r={q.id === now ? 9 : 5} fill={q.id === now ? 'var(--s-accent)' : 'var(--s-ink)'} /></g>)}
       {tag(best)}{me !== best && Math.abs(x(me) - x(best)) > 46 && tag(me)}
       <text x="4" y="142" fontSize="13">{day(r[0].finishedAt)}</text><text x="336" y="142" fontSize="13" textAnchor="end">{day(r.at(-1)!.finishedAt)}</text>
     </svg>);

@@ -1,0 +1,544 @@
+/* ==========================================================================
+   SKIN 2: TELEMETRY
+   North Stars: WHOOP (3-Tier Score-First Progressive Disclosure)
+              + Garmin Connect (In Focus + At a Glance Doorways)
+              + Teenage Engineering OP-1 Field (1px Hairline Hardware Console)
+   ========================================================================== */
+
+[data-skin='telemetry'] .app {
+  background: var(--s-canvas);
+  color: var(--s-ink);
+}
+
+@media (min-width: 600px) {
+  [data-skin='telemetry'] .app {
+    border-radius: 4px;
+    border: 1px solid var(--s-line);
+  }
+}
+
+/* Slim machined instrument header */
+[data-skin='telemetry'] .top {
+  padding: calc(10px + var(--top)) 14px 10px 18px;
+  border-bottom: 1px solid var(--s-line);
+  background: var(--s-chrome);
+  color: var(--s-ink-on-chrome);
+  gap: 6px;
+}
+
+[data-skin='telemetry'] .top h2.who,
+[data-skin='telemetry'] .top button.who {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+[data-skin='telemetry'] .quick {
+  border: 1px solid var(--s-line);
+  border-radius: 2px;
+  min-width: 42px;
+  min-height: 42px;
+  background: var(--s-card);
+  color: var(--s-ink);
+}
+
+[data-skin='telemetry'] .pods-now {
+  padding: 0 10px;
+  gap: 5px;
+}
+
+[data-skin='telemetry'] .pods-now b {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* Shelf: In Focus WHOOP/Garmin Ring Module + 1px Seamed Teenage Engineering Matrix */
+[data-skin='telemetry'] .shelf {
+  padding: 14px 14px 24px;
+}
+
+[data-skin='telemetry'] .focus-card {
+  background: var(--s-card);
+  color: var(--s-ink);
+  border: 1px solid var(--s-line);
+  border-radius: 2px;
+  margin-bottom: 14px;
+  overflow: hidden;
+}
+
+[data-skin='telemetry'] .focus-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--s-line);
+  background: var(--s-surface);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--s-muted);
+}
+
+[data-skin='telemetry'] .focus-body {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 12px;
+}
+
+[data-skin='telemetry'] .focus-ring {
+  position: relative;
+  width: 82px;
+  height: 82px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+[data-skin='telemetry'] .focus-ring svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+[data-skin='telemetry'] .focus-ring > div {
+  text-align: center;
+  line-height: 1;
+}
+
+[data-skin='telemetry'] .focus-ring b {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-skin='telemetry'] .focus-ring small {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--s-muted);
+}
+
+[data-skin='telemetry'] .focus-info {
+  flex: 1;
+  text-align: left;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+}
+
+[data-skin='telemetry'] .focus-info small {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--s-ok);
+}
+
+[data-skin='telemetry'] .focus-info b {
+  font-family: var(--font-display);
+  font-size: 36px;
+  line-height: 0.92;
+  text-transform: uppercase;
+}
+
+[data-skin='telemetry'] .focus-info span {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--s-muted);
+}
+
+[data-skin='telemetry'] .focus-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  background: var(--s-line);
+  border-top: 1px solid var(--s-line);
+  border-bottom: 1px solid var(--s-line);
+}
+
+[data-skin='telemetry'] .focus-stats > div {
+  background: var(--s-surface);
+  padding: 8px 10px;
+}
+
+[data-skin='telemetry'] .focus-stats small {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--s-muted);
+}
+
+[data-skin='telemetry'] .focus-stats b {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-skin='telemetry'] .focus-card .go,
+[data-skin='telemetry'] .go {
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  min-height: 54px;
+  width: 100%;
+}
+
+[data-skin='telemetry'] .go:active,
+[data-skin='telemetry'] button:active {
+  transform: scale(0.985);
+}
+
+[data-skin='telemetry'] .pair {
+  gap: 1px;
+  background: var(--s-line);
+  border: 1px solid var(--s-line);
+}
+
+[data-skin='telemetry'] .pair .line {
+  background: var(--s-card);
+  color: var(--s-ink);
+  border: 0;
+  border-radius: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  min-height: 48px;
+}
+
+[data-skin='telemetry'] .shelf-head {
+  margin-top: 18px;
+  margin-bottom: 8px;
+}
+
+[data-skin='telemetry'] .shelf-head h2 {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--s-muted);
+}
+
+[data-skin='telemetry'] .shelf-head .text {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+/* 1px Seamed Hardware Spec Matrix */
+[data-skin='telemetry'] .shelf .grid {
+  gap: 1px;
+  background: var(--s-line);
+  border: 1px solid var(--s-line);
+  margin-top: 0;
+}
+
+[data-skin='telemetry'] .shelf .grid button {
+  background: var(--s-card);
+  color: var(--s-ink);
+  border: 0;
+  border-radius: 0;
+  padding: 12px;
+  min-height: 138px;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+[data-skin='telemetry'] .shelf .grid .card-art {
+  width: 34px;
+  height: 34px;
+  --ink: var(--s-ink);
+  --pop: var(--s-ok);
+}
+
+[data-skin='telemetry'] .shelf .grid .card-art svg {
+  width: 100%;
+  height: 100%;
+}
+
+[data-skin='telemetry'] .shelf .grid .card-tag {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--s-muted);
+  margin-bottom: 4px;
+}
+
+[data-skin='telemetry'] .shelf .grid b {
+  font-family: var(--font-display);
+  font-size: 26px;
+  text-transform: uppercase;
+  line-height: 0.96;
+}
+
+[data-skin='telemetry'] .shelf .grid .card-sub {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--s-muted);
+  margin-top: 4px;
+  display: block;
+}
+
+/* Razor-thin bottom instrument dock with 1px vertical seams */
+[data-skin='telemetry'] .tabs {
+  border-top: 1px solid var(--s-line);
+  background: var(--s-line);
+  padding: 0 0 var(--foot);
+  gap: 1px;
+}
+
+[data-skin='telemetry'] .tabs button {
+  background: var(--s-chrome);
+  color: var(--s-muted-on-chrome);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  min-height: 56px;
+  gap: 4px;
+}
+
+[data-skin='telemetry'] .tabs svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.8;
+}
+
+[data-skin='telemetry'] .tabs [aria-current] {
+  color: var(--s-ink-on-chrome);
+  background: var(--s-card);
+}
+
+[data-skin='telemetry'] .tabs [aria-current]::before {
+  top: 0;
+  width: 100%;
+  height: 3px;
+  border-radius: 0;
+  background: var(--s-action);
+}
+
+/* Game Page, Dials & Players */
+[data-skin='telemetry'] article {
+  background: var(--s-canvas);
+  color: var(--s-ink);
+  padding: 14px 16px;
+}
+
+[data-skin='telemetry'] article h1 {
+  font-size: 48px;
+  text-transform: uppercase;
+}
+
+[data-skin='telemetry'] article p {
+  font-size: 15px;
+  color: var(--s-muted);
+}
+
+[data-skin='telemetry'] article > svg {
+  background: var(--s-card);
+  border: 1px solid var(--s-line);
+  padding: 16px;
+  margin: 12px 0;
+  --ink: var(--s-ink);
+  --pop: var(--s-action);
+}
+
+[data-skin='telemetry'] .tiles {
+  gap: 1px;
+  background: var(--s-line);
+  border: 1px solid var(--s-line);
+}
+
+[data-skin='telemetry'] .tiles button {
+  background: var(--s-card);
+  color: var(--s-ink);
+  border: 0;
+  border-radius: 0;
+  padding: 8px 10px;
+}
+
+[data-skin='telemetry'] .tiles small {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--s-muted);
+}
+
+[data-skin='telemetry'] .tiles b {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+[data-skin='telemetry'] .tiles [aria-expanded='true'] {
+  background: var(--s-action);
+  color: var(--s-action-ink);
+}
+
+[data-skin='telemetry'] .tiles [aria-expanded='true'] small {
+  color: var(--s-action-ink);
+}
+
+[data-skin='telemetry'] .page-of + .start,
+[data-skin='telemetry'] .page-of + .toast + .start {
+  background: var(--s-chrome);
+  border-top: 1px solid var(--s-line);
+  padding: 10px 14px;
+}
+
+[data-skin='telemetry'] .goes .line {
+  border: 1px solid var(--s-line-strong);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  flex: 0 0 108px;
+}
+
+[data-skin='telemetry'] .crew {
+  padding: 6px 16px 18px;
+}
+
+[data-skin='telemetry'] .crew > p {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-transform: uppercase;
+  color: var(--s-muted);
+}
+
+[data-skin='telemetry'] .crew li {
+  border-top: 1px solid var(--s-line);
+}
+
+[data-skin='telemetry'] .inout {
+  border: 1px solid var(--s-line-strong);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+[data-skin='telemetry'] .inout[aria-checked='true'] {
+  background: var(--s-ink);
+  color: var(--s-canvas);
+  border-color: var(--s-ink);
+}
+
+/* Sheets, History & Settings */
+[data-skin='telemetry'] .sheet {
+  border-top: 1px solid var(--s-line);
+  border-radius: 4px 4px 0 0;
+}
+
+[data-skin='telemetry'] .sheet.page > header {
+  border-bottom: 1px solid var(--s-line);
+  padding-bottom: 12px;
+}
+
+[data-skin='telemetry'] .sheet.page > header h2,
+[data-skin='telemetry'] .sheet > header h2 {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+[data-skin='telemetry'] .folds {
+  border-top: 1px solid var(--s-line);
+  margin-top: 16px;
+}
+
+[data-skin='telemetry'] .fold {
+  border-bottom: 1px solid var(--s-line);
+}
+
+[data-skin='telemetry'] .fold summary b {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+[data-skin='telemetry'] .fold summary span {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+[data-skin='telemetry'] .picks button {
+  border: 1px solid var(--s-line-strong);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-transform: uppercase;
+  min-height: 44px;
+}
+
+[data-skin='telemetry'] .weeks {
+  gap: 1px;
+  background: var(--s-line);
+  border: 1px solid var(--s-line);
+}
+
+[data-skin='telemetry'] .weeks p {
+  background: var(--s-card);
+  padding: 12px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--s-muted);
+}
+
+[data-skin='telemetry'] .weeks b {
+  color: var(--s-ink);
+  font-size: 38px;
+}
+
+/* Live Play & Finish: Zero-chrome obsidian/paper telemetry */
+[data-skin='telemetry'] .play:not([data-flood]),
+[data-skin='telemetry'] .result {
+  background: var(--s-canvas);
+  color: var(--s-ink);
+  --ground: var(--s-canvas);
+  --ink: var(--s-ink);
+}
+
+[data-skin='telemetry'] .time {
+  height: calc(5px + var(--top));
+}
+
+[data-skin='telemetry'] .pod {
+  border: 2px solid var(--s-pod-rim);
+  box-shadow: inset 0 0 0 4px var(--s-canvas);
+  font-family: var(--font-mono);
+  font-size: 18px;
+}
+
+[data-skin='telemetry'] .result .picture {
+  background: var(--s-card);
+  border: 1px solid var(--s-line);
+  padding: 14px;
+  --ink: var(--s-ink);
+  --pop: var(--s-action);
+}
+
+[data-skin='telemetry'] .notes li {
+  border-top: 1px solid var(--s-line);
+  font-family: var(--font-mono);
+  font-size: 14px;
+}

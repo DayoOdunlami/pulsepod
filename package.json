@@ -29,6 +29,8 @@
     "@capacitor/cli": "8.7.2",
     "@fontsource/big-shoulders-display": "6.0.1",
     "@fontsource/hanken-grotesk": "6.0.1",
+    "@fontsource/jetbrains-mono": "^6.0.1",
+    "@fontsource/plus-jakarta-sans": "^6.0.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",

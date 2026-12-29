@@ -1,0 +1,420 @@
+@import '@fontsource/big-shoulders-display/latin-900.css';
+@import '@fontsource/hanken-grotesk/latin-400.css';
+@import '@fontsource/hanken-grotesk/latin-700.css';
+@import '@fontsource/plus-jakarta-sans/latin-600.css';
+@import '@fontsource/plus-jakarta-sans/latin-800.css';
+@import '@fontsource/jetbrains-mono/latin-500.css';
+@import '@fontsource/jetbrains-mono/latin-700.css';
+
+/* ==========================================================================
+   Lumo Semantic Design Tokens
+   Every skin (Posters, Pulse Studio, Telemetry, Floorplay) and mode (Day / Night)
+   populates the exact same token slots so every screen — Shelf, Game Page,
+   Live Play, Finish, Bottom Sheets, History, Settings, and Measure — stays
+   unified with zero hardcoded modal or chrome breaks.
+   ========================================================================== */
+
+:root {
+  /* Safe areas */
+  --top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --foot: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+
+  /* Brand & action constants */
+  --sun: #ffd91a;
+  --night: #121633;
+
+  /* Default (Posters — Day / Posters) semantic surfaces */
+  --s-canvas: #121633;
+  --s-surface: #1b2048;
+  --s-card: #1d3bd1;
+  --s-sheet: #ffffff;
+  --s-sheet-head: #ffffff;
+  --s-sheet-elev: #f3f5fc;
+  --s-chrome: #121633;
+  --s-chrome-border: #2b3160;
+  --s-scrim: rgba(5, 7, 26, 0.78);
+
+  /* Ink & borders */
+  --s-ink: #121633;
+  --s-muted: #4a5078;
+  --s-placeholder: #555c80;
+  --s-ink-on-chrome: #ffffff;
+  --s-muted-on-chrome: #c3caf2;
+  --s-line: #d9dcec;
+  --s-line-strong: #7a81a8;
+
+  /* Semantic meaning */
+  --s-action: #ffd91a;
+  --s-action-ink: #121633;
+  --s-accent: #1d3bd1;
+  --s-accent-ink: #ffffff;
+  --s-ok: #086b3a;
+  --s-ok-bg: #e3f7ea;
+  --s-bad: #a01515;
+  --s-bad-soft: #ff6b57;
+  --s-fresh-dot: #5dffb0;
+  --s-focus: #6f86ff;
+
+  /* Physical pod & floor map chrome */
+  --s-pod-off: #1b1f38;
+  --s-pod-off-ink: #ffffff;
+  --s-pod-rim: #ffffff;
+  --s-map-bg: #1d3bd1;
+  --s-map-ink: #ffffff;
+  --s-map-node: #121633;
+
+  /* Pod hardware LED colours (screen-legible) */
+  --pod-cyan: #0a7f99;
+  --pod-green: #0a7a3f;
+  --pod-red: #b51d1d;
+  --pod-amber: #ffb21a;
+  --pod-blue: #1d3bd1;
+  --pod-yellow: #ffe14a;
+  --pod-magenta: #b8186f;
+  --pod-violet: #6a2bc4;
+  --pod-white: #ffffff;
+
+  /* Hotter / Colder temperature bands */
+  --heat-freezing: #1d3bd1;
+  --heat-cold: #0a6c8f;
+  --heat-warm: #d97a00;
+  --heat-hot: #d6481a;
+  --heat-burning: #b51d1d;
+
+  /* Typography */
+  --font-display: 'Big Shoulders Display', sans-serif;
+  --font-body: 'Hanken Grotesk', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Shape & motion */
+  --radius-card: 8px;
+  --radius-btn: 6px;
+  --radius-chip: 6px;
+  --radius-sheet: 14px;
+  --border-w: 2px;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-tap: 140ms;
+  --dur-sheet: 220ms;
+
+  color-scheme: light;
+  font: 400 17px/1.45 var(--font-body);
+}
+
+/* Global browser surface polish */
+::selection {
+  background: var(--s-action);
+  color: var(--s-action-ink);
+}
+
+input,
+textarea,
+select {
+  caret-color: var(--s-accent);
+  accent-color: var(--s-accent);
+}
+
+/* Night mode fallback for Claude's original Posters so sheets, History & Measure follow Night cleanly */
+[data-skin='posters'][data-mode='night'],
+[data-look='night']:not([data-skin]) {
+  --s-canvas: #0c0d14;
+  --s-surface: #141724;
+  --s-sheet: #131622;
+  --s-sheet-head: #131622;
+  --s-sheet-elev: #1c2033;
+  --s-chrome: #090a10;
+  --s-chrome-border: #252a40;
+  --s-ink: #f0f2fa;
+  --s-muted: #a4acc8;
+  --s-placeholder: #8890b0;
+  --s-line: #282e46;
+  --s-line-strong: #4e5678;
+  --s-accent: #7f95ff;
+  --s-accent-ink: #0c0d14;
+  --s-ok: #4ade80;
+  --s-ok-bg: #122b1e;
+  --s-bad: #ff7b6b;
+  --s-map-bg: #16225a;
+  color-scheme: dark;
+}
+
+/* ==========================================================================
+   SKIN 1: PULSE STUDIO (Samsung One UI + Fitbit / Google Material 3 Expressive)
+   ========================================================================== */
+[data-skin='studio'] {
+  --font-display: 'Plus Jakarta Sans', 'Hanken Grotesk', sans-serif;
+  --font-body: 'Hanken Grotesk', sans-serif;
+  --radius-card: 26px;
+  --radius-btn: 999px;
+  --radius-chip: 999px;
+  --radius-sheet: 28px;
+  --border-w: 0px;
+  --ease-out: cubic-bezier(0.22, 1.2, 0.36, 1);
+  --dur-tap: 180ms;
+  --dur-sheet: 260ms;
+
+  /* Day — Soft Pixel / Fitbit tonal daylight */
+  --s-canvas: #eef2f6;
+  --s-surface: #e2e8f0;
+  --s-card: #ffffff;
+  --s-sheet: #f7f9fc;
+  --s-sheet-head: #f7f9fc;
+  --s-sheet-elev: #e9eff6;
+  --s-chrome: #ffffff;
+  --s-chrome-border: #dde4ee;
+  --s-scrim: rgba(15, 23, 42, 0.48);
+
+  --s-ink: #111827;
+  --s-muted: #4b5563;
+  --s-placeholder: #6b7280;
+  --s-ink-on-chrome: #111827;
+  --s-muted-on-chrome: #5b6475;
+  --s-line: #dce3ec;
+  --s-line-strong: #94a3b8;
+
+  --s-action: #ffd91a;
+  --s-action-ink: #111827;
+  --s-accent: #0f766e;
+  --s-accent-ink: #ffffff;
+  --s-ok: #0b6e44;
+  --s-ok-bg: #dcfce7;
+  --s-bad: #b91c1c;
+  --s-bad-soft: #ef4444;
+  --s-fresh-dot: #10b981;
+  --s-focus: #0f766e;
+
+  --s-pod-off: #1e293b;
+  --s-pod-off-ink: #f8fafc;
+  --s-pod-rim: #cbd5e1;
+  --s-map-bg: #1e293b;
+  --s-map-ink: #f8fafc;
+  --s-map-node: #0f172a;
+  color-scheme: light;
+}
+
+[data-skin='studio'][data-mode='night'] {
+  --s-canvas: #0e1117;
+  --s-surface: #161b24;
+  --s-card: #1d2430;
+  --s-sheet: #161c26;
+  --s-sheet-head: #161c26;
+  --s-sheet-elev: #222a38;
+  --s-chrome: #181f2b;
+  --s-chrome-border: #273041;
+  --s-scrim: rgba(4, 7, 13, 0.72);
+
+  --s-ink: #f3f6fa;
+  --s-muted: #9aa5b8;
+  --s-placeholder: #7e8a9e;
+  --s-ink-on-chrome: #f3f6fa;
+  --s-muted-on-chrome: #8e99ad;
+  --s-line: #273042;
+  --s-line-strong: #475569;
+
+  --s-action: #ffd91a;
+  --s-action-ink: #0e1117;
+  --s-accent: #2dd4bf;
+  --s-accent-ink: #082320;
+  --s-ok: #4ade80;
+  --s-ok-bg: #102a1d;
+  --s-bad: #f87171;
+  --s-bad-soft: #ff6b57;
+  --s-fresh-dot: #2dd4bf;
+  --s-focus: #2dd4bf;
+
+  --s-pod-off: #242d3d;
+  --s-pod-off-ink: #f3f6fa;
+  --s-pod-rim: #475569;
+  --s-map-bg: #111827;
+  --s-map-ink: #f3f6fa;
+  --s-map-node: #0b0f17;
+  color-scheme: dark;
+}
+
+/* ==========================================================================
+   SKIN 2: TELEMETRY (WHOOP + Garmin "In Focus" + Teenage Engineering)
+   ========================================================================== */
+[data-skin='telemetry'] {
+  --font-display: 'Big Shoulders Display', sans-serif;
+  --font-body: 'Hanken Grotesk', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --radius-card: 2px;
+  --radius-btn: 2px;
+  --radius-chip: 2px;
+  --radius-sheet: 4px;
+  --border-w: 1px;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --dur-tap: 120ms;
+  --dur-sheet: 180ms;
+
+  /* Day — Architectural Drafting Stock / Braun Atelier */
+  --s-canvas: #eaeae4;
+  --s-surface: #e0e0d8;
+  --s-card: #f4f4ef;
+  --s-sheet: #f4f4ef;
+  --s-sheet-head: #f4f4ef;
+  --s-sheet-elev: #e6e6de;
+  --s-chrome: #e2e2da;
+  --s-chrome-border: #bcbeb5;
+  --s-scrim: rgba(17, 18, 20, 0.62);
+
+  --s-ink: #111214;
+  --s-muted: #50535a;
+  --s-placeholder: #686b73;
+  --s-ink-on-chrome: #111214;
+  --s-muted-on-chrome: #50535a;
+  --s-line: #bcbeb5;
+  --s-line-strong: #111214;
+
+  --s-action: #ffd91a;
+  --s-action-ink: #111214;
+  --s-accent: #111214;
+  --s-accent-ink: #f4f4ef;
+  --s-ok: #0b6e3e;
+  --s-ok-bg: #dcefe3;
+  --s-bad: #b91c1c;
+  --s-bad-soft: #dc2626;
+  --s-fresh-dot: #0b6e3e;
+  --s-focus: #111214;
+
+  --s-pod-off: #202226;
+  --s-pod-off-ink: #f4f4ef;
+  --s-pod-rim: #111214;
+  --s-map-bg: #181a1f;
+  --s-map-ink: #f4f4ef;
+  --s-map-node: #0d0e11;
+  color-scheme: light;
+}
+
+[data-skin='telemetry'][data-mode='night'] {
+  /* Night — WHOOP Obsidian Tarmac */
+  --s-canvas: #0a0b0e;
+  --s-surface: #111318;
+  --s-card: #15181f;
+  --s-sheet: #111318;
+  --s-sheet-head: #111318;
+  --s-sheet-elev: #1a1e27;
+  --s-chrome: #0d0f13;
+  --s-chrome-border: #262b37;
+  --s-scrim: rgba(0, 0, 0, 0.8);
+
+  --s-ink: #f2f3f5;
+  --s-muted: #949ba9;
+  --s-placeholder: #6e7585;
+  --s-ink-on-chrome: #f2f3f5;
+  --s-muted-on-chrome: #808796;
+  --s-line: #262b37;
+  --s-line-strong: #464f63;
+
+  --s-action: #ffd91a;
+  --s-action-ink: #0a0b0e;
+  --s-accent: #f2f3f5;
+  --s-accent-ink: #0a0b0e;
+  --s-ok: #22c55e;
+  --s-ok-bg: #102418;
+  --s-bad: #f87171;
+  --s-bad-soft: #ef4444;
+  --s-fresh-dot: #22c55e;
+  --s-focus: #ffd91a;
+
+  --s-pod-off: #1b202b;
+  --s-pod-off-ink: #f2f3f5;
+  --s-pod-rim: #525c73;
+  --s-map-bg: #0f1218;
+  --s-map-ink: #f2f3f5;
+  --s-map-node: #07080b;
+  color-scheme: dark;
+}
+
+/* ==========================================================================
+   SKIN 3: FLOORPLAY (Nintendo Switch Sports + Nike Track Club)
+   ========================================================================== */
+[data-skin='floorplay'] {
+  --font-display: 'Big Shoulders Display', sans-serif;
+  --font-body: 'Hanken Grotesk', sans-serif;
+  --radius-card: 16px;
+  --radius-btn: 12px;
+  --radius-chip: 999px;
+  --radius-sheet: 22px;
+  --border-w: 2px;
+  --ease-out: cubic-bezier(0.22, 1.35, 0.36, 1);
+  --dur-tap: 180ms;
+  --dur-sheet: 240ms;
+
+  /* Day — Warm Nike / Editorial Stock */
+  --s-canvas: #f6f2e9;
+  --s-surface: #ece6d9;
+  --s-card: #fbf9f4;
+  --s-sheet: #f6f2e9;
+  --s-sheet-head: #f6f2e9;
+  --s-sheet-elev: #ebe4d5;
+  --s-chrome: #161822;
+  --s-chrome-border: #2a2f42;
+  --s-scrim: rgba(16, 18, 28, 0.72);
+
+  --s-ink: #161822;
+  --s-muted: #4d5161;
+  --s-placeholder: #6a6f82;
+  --s-ink-on-chrome: #faf7f0;
+  --s-muted-on-chrome: #b3b9cf;
+  --s-line: #d4ccb8;
+  --s-line-strong: #161822;
+
+  --s-action: #ffd91a;
+  --s-action-ink: #161822;
+  --s-accent: #161822;
+  --s-accent-ink: #faf7f0;
+  --s-ok: #0a6e3d;
+  --s-ok-bg: #dcf5e6;
+  --s-bad: #b51d1d;
+  --s-bad-soft: #ff5a3c;
+  --s-fresh-dot: #5dffb0;
+  --s-focus: #1d3bd1;
+
+  --s-pod-off: #202436;
+  --s-pod-off-ink: #faf7f0;
+  --s-pod-rim: #faf7f0;
+  --s-map-bg: #1e3799;
+  --s-map-ink: #faf7f0;
+  --s-map-node: #161822;
+  color-scheme: light;
+}
+
+[data-skin='floorplay'][data-mode='night'] {
+  /* Night — Stadium Floodlight Black */
+  --s-canvas: #0f1118;
+  --s-surface: #171b26;
+  --s-card: #1b202e;
+  --s-sheet: #141721;
+  --s-sheet-head: #141721;
+  --s-sheet-elev: #202638;
+  --s-chrome: #0a0c12;
+  --s-chrome-border: #262c3f;
+  --s-scrim: rgba(4, 6, 12, 0.82);
+
+  --s-ink: #f7f4ec;
+  --s-muted: #a9afc2;
+  --s-placeholder: #838a9e;
+  --s-ink-on-chrome: #f7f4ec;
+  --s-muted-on-chrome: #9aa2b8;
+  --s-line: #2d3448;
+  --s-line-strong: #f7f4ec;
+
+  --s-action: #ffd91a;
+  --s-action-ink: #0f1118;
+  --s-accent: #f7f4ec;
+  --s-accent-ink: #0f1118;
+  --s-ok: #4ade80;
+  --s-ok-bg: #112a1d;
+  --s-bad: #ff6b57;
+  --s-bad-soft: #ff6b57;
+  --s-fresh-dot: #5dffb0;
+  --s-focus: #ffd91a;
+
+  --s-pod-off: #23293d;
+  --s-pod-off-ink: #f7f4ec;
+  --s-pod-rim: #f7f4ec;
+  --s-map-bg: #162666;
+  --s-map-ink: #f7f4ec;
+  --s-map-node: #0f1118;
+  color-scheme: dark;
+}

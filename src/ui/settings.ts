@@ -7,11 +7,20 @@ import type { Age } from '../domain/questions';
 import { audioCues } from '../engine/audio';
 
 export type Look = 'posters' | 'night' | 'day';
-export interface Settings { /** Ages for visitors, on this phone only. */ guestAge: Record<string, Age>; guestColour: Record<string, PodColorId>; /** Who was put in which team by hand. */ team: Record<string, 0 | 1>; look: Look; voice: boolean; sound: boolean; mute: boolean; here: string[]; last: string; tab: 'Train' | 'Games' | 'History' | 'Settings'; at: Record<string, string>; have: number; sort: Partial<Record<'Train' | 'Games', Sort>>; fair: boolean; plans: Plan[]; spots: Record<string, [number, number]> }
+export type Skin = 'studio' | 'telemetry' | 'floorplay' | 'posters';
+export const SKINS: [Skin, string][] = [['studio', 'Pulse Studio'], ['telemetry', 'Telemetry'], ['floorplay', 'Floorplay'], ['posters', 'Posters']];
+export interface Settings { /** Ages for visitors, on this phone only. */ guestAge: Record<string, Age>; guestColour: Record<string, PodColorId>; /** Who was put in which team by hand. */ team: Record<string, 0 | 1>; look: Look; skin: Skin; /** Optional separate skin for Games tab (empty = same as Train). */ gamesSkin: '' | Skin; voice: boolean; sound: boolean; mute: boolean; here: string[]; last: string; tab: 'Train' | 'Games' | 'History' | 'Settings'; at: Record<string, string>; have: number; sort: Partial<Record<'Train' | 'Games', Sort>>; fair: boolean; plans: Plan[]; spots: Record<string, [number, number]> }
 const KEY = 'lumo.settings.v2';
-const base: Settings = { guestAge: {}, guestColour: {}, team: {}, look: 'posters', voice: true, sound: true, mute: false, here: [], last: '', tab: 'Train', at: {}, have: 4, sort: {}, fair: true, plans: [], spots: {} };
+const base: Settings = { guestAge: {}, guestColour: {}, team: {}, look: 'day', skin: 'studio', gamesSkin: '', voice: true, sound: true, mute: false, here: [], last: '', tab: 'Train', at: {}, have: 4, sort: {}, fair: true, plans: [], spots: {} };
 export const settings: Settings = (() => { try { const s = { ...base, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; return s.tab === 'Players' ? { ...s, tab: 'Settings' } : s; } catch { return { ...base }; } })();
 export function keep(p: Partial<Settings>) { Object.assign(settings, p); try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* storage off */ } }
+export function activeSkin(where: 'Train' | 'Games' | 'History' | 'Settings'): Skin {
+  if (where === 'Games' && settings.gamesSkin) return settings.gamesSkin;
+  return settings.skin || 'studio';
+}
+export function lightingOf(look: Look): 'day' | 'night' {
+  return look === 'night' ? 'night' : 'day';
+}
 
 // Android apps have no browser speech, so the phone's own voice is used there.
 export function say(text: string) {

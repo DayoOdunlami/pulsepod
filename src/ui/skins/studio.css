@@ -1,0 +1,496 @@
+/* ==========================================================================
+   SKIN 1: PULSE STUDIO
+   North Stars: Samsung One UI (Viewing Top / Interaction Bottom)
+              + Fitbit / Google Material 3 Expressive (Tonal Elevation & Morphing Pills)
+   ========================================================================== */
+
+[data-skin='studio'] .app {
+  background: var(--s-canvas);
+  color: var(--s-ink);
+}
+
+[data-skin='studio'] h1,
+[data-skin='studio'] h2,
+[data-skin='studio'] h3,
+[data-skin='studio'] .go {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.04;
+}
+
+/* Keep stadium numerals crisp and tabular during play */
+[data-skin='studio'] .now strong,
+[data-skin='studio'] .result [data-num] {
+  font-family: 'Big Shoulders Display', var(--font-display);
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+
+/* Samsung One UI: Tall calm Viewing Header (top third), soft circular action tools */
+[data-skin='studio'] .top {
+  padding: calc(20px + var(--top)) 20px 12px;
+  gap: 8px;
+}
+
+[data-skin='studio'] .app:not([data-poster]) .top {
+  padding-top: calc(30px + var(--top));
+  padding-bottom: 16px;
+  align-items: flex-end;
+}
+
+[data-skin='studio'] .app:not([data-poster]) .top h2.who {
+  font-size: 36px;
+  letter-spacing: -0.03em;
+}
+
+[data-skin='studio'] .quick {
+  background: var(--s-surface);
+  color: var(--s-ink);
+  border-radius: 999px;
+  min-width: 46px;
+  min-height: 46px;
+  transition: transform var(--dur-tap) var(--ease-out), border-radius var(--dur-tap) var(--ease-out);
+}
+
+[data-skin='studio'] .quick:active {
+  border-radius: 16px;
+}
+
+[data-skin='studio'] .pods-now {
+  padding: 0 14px;
+  gap: 6px;
+}
+
+[data-skin='studio'] .pods-now b {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+/* Shelf: Fitbit tonal elevation cards, zero harsh borders, circular icon medallions */
+[data-skin='studio'] .shelf {
+  padding: 4px 18px 24px;
+}
+
+[data-skin='studio'] .last {
+  background: var(--s-card);
+  color: var(--s-ink);
+  border: 0;
+  border-radius: 28px;
+  padding: 20px;
+  margin-bottom: 14px;
+  box-shadow: 0 2px 14px rgba(15, 23, 42, 0.06);
+}
+
+[data-skin='studio'][data-mode='night'] .last {
+  box-shadow: none;
+}
+
+[data-skin='studio'] .face {
+  padding: 0 96px 14px 0;
+  color: var(--s-ink);
+}
+
+[data-skin='studio'] .face-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--s-accent);
+}
+
+[data-skin='studio'] .face b {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.08;
+  margin: 4px 0 6px;
+}
+
+[data-skin='studio'] .face-sub {
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--s-muted);
+}
+
+[data-skin='studio'] .face-art {
+  width: 82px;
+  height: 82px;
+  border-radius: 24px;
+  padding: 12px;
+  background: color-mix(in srgb, var(--bg) 14%, var(--s-surface));
+  --ink: var(--bg);
+}
+
+[data-skin='studio'][data-mode='night'] .face-art {
+  background: color-mix(in srgb, var(--tint) 16%, var(--s-surface));
+  --ink: var(--tint);
+}
+
+/* Material 3 Expressive morphing pill buttons */
+[data-skin='studio'] .go {
+  border-radius: 999px;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  min-height: 58px;
+}
+
+[data-skin='studio'] .go:active {
+  border-radius: 16px;
+  transform: scale(0.98);
+}
+
+[data-skin='studio'] .pair {
+  gap: 10px;
+}
+
+[data-skin='studio'] .pair .line,
+[data-skin='studio'] .shelf .line {
+  background: var(--s-surface);
+  color: var(--s-ink);
+  border: 0;
+  border-radius: 999px;
+  min-height: 50px;
+  font-size: 15px;
+}
+
+[data-skin='studio'] .shelf-head {
+  margin-top: 22px;
+  margin-bottom: 10px;
+}
+
+[data-skin='studio'] .shelf-head h2 {
+  font-size: 22px;
+  font-weight: 800;
+}
+
+[data-skin='studio'] .shelf .grid {
+  gap: 12px;
+}
+
+[data-skin='studio'] .shelf .grid button {
+  background: var(--s-card);
+  color: var(--s-ink);
+  border: 0;
+  border-radius: 24px;
+  padding: 16px;
+  min-height: 156px;
+  justify-content: space-between;
+  gap: 12px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.045);
+  transition: transform var(--dur-tap) var(--ease-out), border-radius var(--dur-tap) var(--ease-out);
+}
+
+[data-skin='studio'][data-mode='night'] .shelf .grid button {
+  box-shadow: none;
+}
+
+[data-skin='studio'] .shelf .grid button:active {
+  transform: scale(0.97);
+  border-radius: 16px;
+}
+
+[data-skin='studio'] .shelf .grid .card-art {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  padding: 10px;
+  background: color-mix(in srgb, var(--bg) 14%, var(--s-surface));
+  --ink: var(--bg);
+}
+
+[data-skin='studio'][data-mode='night'] .shelf .grid .card-art {
+  background: color-mix(in srgb, var(--tint) 16%, var(--s-surface));
+  --ink: var(--tint);
+}
+
+[data-skin='studio'] .shelf .grid .card-art svg {
+  height: 100%;
+  width: 100%;
+}
+
+[data-skin='studio'] .shelf .grid b {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.12;
+  margin-bottom: 3px;
+}
+
+[data-skin='studio'] .shelf .grid .card-sub {
+  font-size: 13px;
+  color: var(--s-muted);
+}
+
+/* Floating Pill Navigation Bar (Fitbit / Samsung One UI capsule) */
+[data-skin='studio'] .tabs {
+  margin: 6px 14px calc(10px + var(--foot));
+  padding: 6px;
+  border-radius: 999px;
+  border: 1px solid var(--s-chrome-border);
+  background: var(--s-chrome);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
+  gap: 4px;
+}
+
+[data-skin='studio'][data-mode='night'] .tabs {
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+[data-skin='studio'] .tabs button {
+  min-height: 54px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 2px;
+  transition: background var(--dur-tap) var(--ease-out), color var(--dur-tap) var(--ease-out);
+}
+
+[data-skin='studio'] .tabs [aria-current] {
+  background: color-mix(in srgb, var(--s-accent) 16%, transparent);
+  color: var(--s-accent);
+}
+
+[data-skin='studio'] .tabs [aria-current]::before {
+  display: none;
+}
+
+/* Game Page: Samsung Viewing Top Showcase + Bottom Thumb Controls */
+[data-skin='studio'] article {
+  background: var(--s-canvas);
+  color: var(--s-ink);
+  padding: 8px 20px 14px;
+}
+
+[data-skin='studio'] article h1 {
+  font-size: 36px;
+  padding-bottom: 4px;
+}
+
+[data-skin='studio'] article p {
+  font-size: 16px;
+  color: var(--s-muted);
+}
+
+[data-skin='studio'] article > svg {
+  background: var(--s-card);
+  border-radius: 26px;
+  padding: 18px;
+  margin: 12px 0;
+  --ink: var(--bg);
+}
+
+[data-skin='studio'][data-mode='night'] article > svg {
+  --ink: var(--tint);
+}
+
+[data-skin='studio'] .tiles {
+  gap: 10px;
+}
+
+[data-skin='studio'] .tiles button {
+  background: var(--s-card);
+  color: var(--s-ink);
+  border: 0;
+  border-radius: 20px;
+  padding: 10px 12px;
+}
+
+[data-skin='studio'] .tiles small {
+  color: var(--s-muted);
+  font-size: 12px;
+}
+
+[data-skin='studio'] .tiles [aria-expanded='true'] {
+  background: var(--s-accent);
+  color: var(--s-accent-ink);
+  border-radius: 14px;
+}
+
+[data-skin='studio'] .tiles [aria-expanded='true'] small {
+  color: inherit;
+  opacity: 0.85;
+}
+
+[data-skin='studio'] .choose button {
+  background: var(--s-card);
+  border: 0;
+  border-radius: 999px;
+}
+
+[data-skin='studio'] .choose [aria-pressed='true'] {
+  background: var(--s-accent);
+  color: var(--s-accent-ink);
+  border-radius: 14px;
+}
+
+[data-skin='studio'] .page-of + .start,
+[data-skin='studio'] .page-of + .toast + .start {
+  background: var(--s-canvas);
+  border-top: 1px solid var(--s-line);
+  padding: 12px 20px 6px;
+}
+
+[data-skin='studio'] .goes .line {
+  background: var(--s-surface);
+  color: var(--s-ink);
+  border: 0;
+  border-radius: 999px;
+  flex: 0 0 116px;
+  font-size: 14px;
+}
+
+/* Player rows as soft tonal cards */
+[data-skin='studio'] .crew {
+  padding: 4px 20px 18px;
+}
+
+[data-skin='studio'] .crew li {
+  border-top: 0;
+  background: var(--s-card);
+  border-radius: 20px;
+  padding: 4px 12px;
+  margin-top: 8px;
+}
+
+[data-skin='studio'] .inout {
+  border: 0;
+  background: var(--s-surface);
+  color: var(--s-ink);
+  border-radius: 999px;
+  font-size: 14px;
+}
+
+[data-skin='studio'] .inout[aria-checked='true'] {
+  background: var(--s-accent);
+  color: var(--s-accent-ink);
+  border: 0;
+  border-radius: 14px;
+}
+
+/* Native Android Bottom Sheets with drag handle + soft tonal folds */
+[data-skin='studio'] .sheet:not(.page)::before {
+  content: '';
+  display: block;
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--s-line-strong);
+  margin: 10px auto 2px;
+  opacity: 0.65;
+}
+
+[data-skin='studio'] .sheet > header .line,
+[data-skin='studio'] .sheet .line {
+  background: var(--s-surface);
+  color: var(--s-ink);
+  border: 0;
+  border-radius: 999px;
+}
+
+[data-skin='studio'] .sheet.page {
+  background: var(--s-canvas);
+}
+
+[data-skin='studio'] .sheet.page > header {
+  background: var(--s-canvas);
+  padding: calc(28px + var(--top)) 0 14px;
+}
+
+[data-skin='studio'] .sheet.page > header h2 {
+  font-size: 36px;
+}
+
+[data-skin='studio'] .folds {
+  border-top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+[data-skin='studio'] .fold {
+  background: var(--s-card);
+  border: 0;
+  border-radius: 24px;
+  padding: 4px 16px;
+}
+
+[data-skin='studio'] .fold summary b {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 800;
+}
+
+[data-skin='studio'] .picks button {
+  background: var(--s-surface);
+  border: 0;
+  border-radius: 999px;
+  padding: 0 16px;
+  min-height: 44px;
+  font-size: 14px;
+  transition: border-radius var(--dur-tap) var(--ease-out), background var(--dur-tap) var(--ease-out);
+}
+
+[data-skin='studio'] .picks button[aria-pressed='true'] {
+  background: var(--s-accent);
+  color: var(--s-accent-ink);
+  border-radius: 14px;
+}
+
+[data-skin='studio'] input,
+[data-skin='studio'] select,
+[data-skin='studio'] textarea {
+  background: var(--s-surface);
+  border: 1.5px solid transparent;
+  border-radius: 18px;
+}
+
+[data-skin='studio'] input:focus,
+[data-skin='studio'] select:focus,
+[data-skin='studio'] textarea:focus {
+  border-color: var(--s-accent);
+}
+
+[data-skin='studio'] .weeks {
+  gap: 10px;
+}
+
+[data-skin='studio'] .weeks p {
+  background: var(--s-card);
+  border-radius: 22px;
+  padding: 14px;
+  font-size: 13px;
+  color: var(--s-muted);
+}
+
+[data-skin='studio'] .weeks b {
+  color: var(--s-ink);
+  font-family: var(--font-display);
+  font-size: 32px;
+  margin-bottom: 2px;
+}
+
+/* Live Play & Finish */
+[data-skin='studio'] .play:not([data-flood]),
+[data-skin='studio'] .result {
+  background: var(--s-canvas);
+  color: var(--s-ink);
+  --ground: var(--s-canvas);
+  --ink: var(--s-ink);
+}
+
+[data-skin='studio'] .result .picture {
+  background: var(--s-card);
+  border-radius: 26px;
+  padding: 16px;
+  --ink: var(--s-ink);
+  --pop: var(--s-accent);
+}
+
+[data-skin='studio'] .pod {
+  border: 3px solid var(--s-pod-rim);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.22);
+}
