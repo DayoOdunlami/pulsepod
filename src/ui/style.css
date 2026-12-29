@@ -322,3 +322,8 @@ li:not([data-in]) .person > span { opacity: .75; }
 .lane i { position: absolute; top: 0; width: 56px; height: 56px; margin-left: -28px; border-radius: 50%; background: var(--s-action); border: 4px solid currentColor; }
 .lane span { position: absolute; bottom: 0; left: -28px; }
 .lane span:last-child { left: auto; right: -28px; }
+
+/* Three things to do after a run: the main one gets a line to itself. */
+.result footer:has(.line + .line) { flex-wrap: wrap; gap: 10px; }
+.result footer:has(.line + .line) .go { flex: 1 0 100%; }
+.result footer:has(.line + .line) .line { flex: 1; min-height: 52px; }

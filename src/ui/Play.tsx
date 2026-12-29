@@ -26,7 +26,8 @@ const layOut = (l: LiveSessionState, name: string): { big: string; under: string
   const b = l.bleep; if (!b || l.phase !== 'armed') return null;
   if (b.step === 'first') return { big: 'Your start', under: 'Tap the pod where you start', say: `${name}, tap your start pod` };
   if (b.step === 'next') return b.left > 1 ? { big: 'Next pod', under: 'Tap the next one along', say: 'Now the next one along' } : { big: 'Far end', under: 'Tap the pod where you turn round', say: 'Now the pod where you turn' };
-  return { big: 'Go home', under: 'Tap your start pod when you are ready', say: `${name}, tap your start pod when you are ready` };
+  const [home, ...out] = b.order, far = out.pop();
+  return { big: 'Go home', under: home ? `Tap pod ${home} when you are ready. ${out.length ? `Then ${out.join(', ')}, and turn at ${far}` : `Turn at ${far}`}` : 'Tap your start pod when you are ready', say: `${name}, tap your start pod when you are ready` };
 };
 
 // The caller. Speaks only at moments worth hearing, so nobody has to look at the phone.
@@ -112,7 +113,7 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
       {(virtual || (live.boom && pods.some((p) => settings.spots[p.id]))) && <Floor pods={pods} line={m === 'tug_of_war'} />}
       {relay && run && <ul className="in">{relay.players.map((p, i) => <li key={p.name} data-out={!!p.out || undefined} aria-current={i === relay.turn || undefined}>{p.name}<small>{p.out ? 'Out' : p.misses ? `${p.misses} of ${d.misses ?? 1} misses` : p.best ? `${p.best} in a row` : 'In'}</small></li>)}</ul>}
       <footer>
-        {live.phase === 'armed' && live.bleep?.step === 'home' && <button className="line" onClick={() => runner.layOut()}>Pods have moved</button>}
+        {live.phase === 'armed' && live.bleep?.step === 'home' && <button className="line" onClick={() => runner.layOut()}>Set pods again</button>}
         {m === 'quiz_buzzer' && live.buzzerWinner && <><button className="go" onClick={() => runner.resetBuzzerRound(true)}>Right</button><button className="line" onClick={() => runner.resetBuzzerRound(false)}>Wrong</button></>}
         {m === 'quiz_pods' && run && <button className="line" disabled={live.question?.done} onClick={() => runner.skipQuestion()}>Skip</button>}
         <button className="line" onClick={() => void runner.stop(m === 'quiz_buzzer' || m === 'bleep')}>{m === 'quiz_buzzer' || (live.bleep?.step === 'go' && run) ? 'Finish' : 'Stop'}</button>

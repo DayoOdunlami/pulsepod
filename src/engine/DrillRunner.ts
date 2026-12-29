@@ -87,6 +87,8 @@ export interface LiveBleep {
   /** Where he should be right now, from 0 at his start to 1 at the far end, and where the pacer pods stand. */
   pacer: number | null;
   marks: number[];
+  /** Pod numbers in the order they stand, start first, once that is known. */
+  order: number[];
   /** Before it starts: tap your start, tap the next one out, go home and tap to begin, or learning his pace. */
   step: 'first' | 'next' | 'home' | 'learn' | 'go';
 }
@@ -174,8 +176,8 @@ export class DrillRunner {
   private ends: (string | null)[] = [];
   /** Every pod in the line, his start first. */
   private line: string[] = [];
-  /** Where the pods stood last time, so going again is one tap. */
-  private laidOut: string[] = [];
+  /** Where the pods stood last time, start first, so going again is one tap. The app keeps it, and empties it to be asked again. */
+  laidOut: string[] = [];
   private pace: Pace | null = null;
   private runsDone = 0;
   private beep = 0;
@@ -285,7 +287,7 @@ export class DrillRunner {
       survivalLives: this.survivalLives,
       survivalWindowMs: this.survivalWindowMs,
       roster: pods.map(({ id, slot, name }) => ({ id, slot, name })),
-      bleep: drill.mode === 'bleep' ? { level: 1, shuttle: 1, of: 1, gapMs: 0, late: 0, runs: 1, rest: false, left: 0, pacer: null, marks: [], step: known ? 'home' : 'first' } : null,
+      bleep: drill.mode === 'bleep' ? { level: 1, shuttle: 1, of: 1, gapMs: 0, late: 0, runs: 1, rest: false, left: 0, pacer: null, marks: [], order: [], step: known ? 'home' : 'first' } : null,
       relay: options.relay && this.players.length > 1 ? { turn: 0, handover: false, players: this.players.map((p) => ({ ...p, misses: 0, out: 0, missed: 0, best: 0 })) } : null,
       sides: options.sides ?? [drill.targetColors[0] ?? 'cyan', drill.player2Color].map((colour, i) => ({ name: `Player ${i + 1}`, colour, seats: [i] })),
     };
@@ -767,7 +769,7 @@ export class DrillRunner {
   private goHome(): void {
     this.laidOut = [...this.line];
     for (const p of this.manager.getPods()) if (p.id === this.line[0]) void this.manager.setColor(p.id, POD_COLORS.green.rgb, 'green', true); else void this.manager.turnOff(p.id);
-    this.state.bleep = { ...this.state.bleep!, step: 'home', left: 0 };
+    this.state.bleep = { ...this.state.bleep!, step: 'home', left: 0, order: this.line.map((id) => this.present.get(id) ?? 0) };
     this.emit();
   }
 
@@ -776,7 +778,7 @@ export class DrillRunner {
     if (this.state.phase !== 'armed' || !this.state.bleep) return;
     this.line = []; this.laidOut = [];
     for (const p of this.manager.getPods()) void this.manager.setColor(p.id, POD_COLORS.white.rgb, 'white', true);
-    this.state.bleep = { ...this.state.bleep, step: 'first', left: this.using };
+    this.state.bleep = { ...this.state.bleep, step: 'first', left: this.using, order: [] };
     this.emit();
   }
 

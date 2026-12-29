@@ -24,6 +24,9 @@ export const laneOf = (d: DrillConfig) => d.room ?? (d.use === 1 ? null : measur
 /** How many pods he puts out for a bleep test: this time, or as he had it last, or all of them. */
 export const usingOf = (d: DrillConfig, pods: number) => { const all = pods || settings.have || 4; return Math.max(1, Math.min(d.use ?? settings.using ?? all, all)); };
 
+/** Lumo knows where these pods stand, so a bleep test can go again without asking. */
+export const knowsLayout = (d: DrillConfig, ids: string[]) => { const n = usingOf(d, ids.length), laid = settings.laid ?? []; return d.mode === 'bleep' && n > 1 && laid.length === n && laid.every((id) => ids.includes(id)); };
+
 // Games where one person runs from light to light. In the others the distance would belong to nobody.
 const CHASES: DrillMode[] = ['speed_reflex', 'route', 'home_base', 'go_no_go', 'color_hunt', 'survival'];
 export function howFar(s: SessionRecord) {

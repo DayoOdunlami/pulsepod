@@ -104,7 +104,7 @@ test('start, outwards, home: each marker lights as he should be passing it, and 
   expect(await look(5.2)).toBe('gbb.'); expect(await look(5.8)).toBe('gb..'); expect(await look(7.3)).toBe('g...');
   manager.simulateTap(id(2)); expect(s().hitCount).toBe(0); manager.simulateTap(id(3)); expect(s().hitCount).toBe(1); expect(await look(8.2)).toBe('....'); expect(await look(8.7)).toBe('gggg'); await wait(200); expect(s().bleep).toMatchObject({ late: 0, shuttle: 2 }); await runner.stop();
   // Going again remembers where they stand, until he says they have moved or puts out a different number.
-  await runner.start({ ...base, soundEnabled: false, room: 10 }); expect(s().bleep!.step).toBe('home'); expect(lit('green')).toEqual([3]); runner.layOut(); expect(s().bleep!.step).toBe('first'); await runner.stop();
+  await runner.start({ ...base, soundEnabled: false, room: 10 }); expect(s().bleep!.step).toBe('home'); expect(s().bleep!.order).toEqual([3, 1, 4, 2]); expect(lit('green')).toEqual([3]); runner.layOut(); expect(s().bleep!.step).toBe('first'); await runner.stop();
   await runner.start({ ...base, soundEnabled: false, room: 10, use: 2 }); manager.simulateTap(id(1)); manager.simulateTap(id(4)); await wait(20); expect(s().bleep!.step).toBe('home'); await runner.stop();
   await runner.start({ ...base, soundEnabled: false, room: 10, use: 1 }); manager.simulateTap(id(2)); expect(s().phase).toBe('countdown'); await runner.stop();
 });

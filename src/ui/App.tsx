@@ -14,7 +14,7 @@ import { Rounds, RunPicture, Spare } from './RunPicture';
 import { activeSkin, keep, lightingOf, say, settings } from './settings';
 import { GuideRoom, MeasureRoom, type Layout } from '../measure';
 import { saveLayout } from '../storage/store';
-import { howFar, standIn, laneOf, usingOf } from './room';
+import { howFar, standIn, laneOf, usingOf, knowsLayout } from './room';
 import { keepInStep, watch } from '../sync/sync';
 import { check, type Update } from './updates';
 import { HistoryPage } from './History';
@@ -77,6 +77,8 @@ export function App() {
 
   useEffect(() => { const u = [podManager.onPodsChanged(setPods), podManager.onModeChanged(() => again()), runner.subscribe(setLive)]; return () => u.forEach((f) => f()); }, []);
   useEffect(() => { const s = live.finishedSession; if (s && s.id !== saved.current) { saved.current = s.id; record(s); } }, [live.finishedSession]);
+  // Remember where the pods stand, for next time.
+  useEffect(() => { if (live.phase === 'armed' && live.bleep?.step === 'home') keep({ laid: [...runner.laidOut] }); }, [live.bleep?.step]);
   const heard = useRef(live.dropNote);
   useEffect(() => { const n = live.dropNote; if (!n || n === heard.current) return; heard.current = n; say(n.text); if (n.ended) setErr(`${n.text}. Hit it to wake it, then add it from Pods.`); }, [live.dropNote]);
   useEffect(() => { keepInStep(); return watch((_, arrived) => { if (arrived) { setSessions(loadSessions()); setPeople(loadAthletes()); setMine(loadCustomDrills()); } }); }, []);
@@ -126,7 +128,7 @@ export function App() {
     if (!night && turns[0] && (turns[0].drillId !== variant(d).id || turns.length >= here.length)) setTurns([]);
     if (d.mode === 'hot_cold_radar') return setHunt(true);
     const v = variant(d), n = podManager.getPods().length;
-    if (d.mode === 'bleep') { v.use = usingOf(d, n); v.room = laneOf(d); }
+    if (d.mode === 'bleep') { v.use = usingOf(d, n); v.room = laneOf(d); runner.laidOut = settings.laid ?? []; }
     if (d.quiz) v.quiz = { ...d.quiz, age: d.quiz.age ?? (d.quiz.together ? youngest(here) : athlete.age ?? 'kids') };
     if (d.mode === 'route' && !d.route?.length) v.targetHits = Math.max(1, Math.round(d.targetHits / n)) * n;
     // A session scores each person's own go, so there Copycat is never passed round.
@@ -171,6 +173,9 @@ export function App() {
     unfold(d, `Picked for ${here.length > 1 ? `${here.length} of you` : 'you'}, with ${n} ${n === 1 ? 'pod' : 'pods'}.`); say(coverOf(d).name);
   };
   const press = (d: DrillConfig, onTap = false) => { setOnHit(onTap); show(d.id, coverFor(d).zone); if (podManager.getPods().length >= need(d)) void start(d, undefined, onTap); else { setOpen('pods'); if (!virtual) void connect(); } };
+  const knows = (d: DrillConfig) => knowsLayout(d, pods.map((p) => p.id));
+  /** Forget where the pods stood and ask for them again. */
+  const askPods = (then: () => void) => { keep({ laid: [] }); runner.laidOut = []; then(); };
   const label = (d: DrillConfig) => { const short = need(d) - pods.length; return short <= 0 ? ((people.length > 1 && seats(d).length === 1) || (here.length > 1 && !TOGETHER.includes(d.mode) && !d.quiz?.together) ? `Go, ${here[0].name}` : 'Go') : link.busy ? `Looking, ${pods.length} of ${settings.have}` : pods.length ? `Find ${short} more ${short === 1 ? 'pod' : 'pods'}` : 'Find pods'; };
   const preset = (id: string) => PRESET_DRILLS.find((d) => d.id === id) ?? mine.find((d) => d.id === id);
   const plan = (p: Plan) => { const steps = fit(p, preset, pods.length, p.zone === 'Train' ? 1 : here.length); if (steps.length < 2) return setOpen('pods'); setOpen(''); leave(); setNight(begin(p, steps, here)); };
@@ -200,7 +205,7 @@ export function App() {
         {match ? <div className="match">{!whole && <h2>So far</h2>}<ol className="board">{match.rows.map((x) => <li key={x.id}><span>{x.place}</span>{dot(x.name)}{x.name}<em>{x.big}</em>{match.byFair && <b>{x.score}</b>}</li>)}</ol><p>{match.byFair ? 'Fair play: 100 is your own usual, and more is better.' : settings.fair && match.rows.some((x) => isGuest(x.id)) ? 'Fair play needs everyone to have a name, so this goes by the score.' : settings.fair ? `Fair play starts after three goes each. ${match.rows.filter((x) => x.need).map((x) => `${x.name} needs ${x.need} more`).join(', ')}.` : ''}</p></div> : done.ending?.board?.length ? <ol className="board">{done.ending.board.map((x) => <li key={x.name}><span>{x.place}</span>{dot(x.name)}<div className="who-won">{x.name}{x.note && <small>{x.note}</small>}</div><em>{x.big}</em></li>)}</ol> : done.bleep ? <><Spare run={done} /><p className="lead">Time to spare at the beep, level by level</p></> : ft ? <Rounds run={done} /> : <RunPicture run={done} />}
         {ran && <p className="tally">{ran}</p>}
         {!match && m && !shared(done) && <ul className="notes">{f?.score != null && <li>{f.score > 102 ? `${f.score - 100}% better than your usual` : f.score < 98 ? `${100 - f.score}% off your usual` : 'Right on your usual'}</li>}{ft && <li>{ft.cost > 15 ? `Being tired cost you ${s2(ft.cost)} a light` : ft.cost < -15 ? `You got quicker as you went, by ${s2(-ft.cost)} a light` : 'Tired, you were as quick as fresh'}</li>}{done.covered && <li>{distance(done.covered)}</li>}{notes(done).slice(0, ft || done.covered || f?.score != null ? 2 : 3).map((n) => <li key={n}>{n}</li>)}</ul>}
-        <footer><button className="go" onClick={() => { runner.dismissFinished(); setFound(null); void start(drill, next ?? here[0]); }}>{next ? `${next.name}, your go` : 'Again'}</button><button className="line" onClick={leave}>Something else</button></footer>
+        <footer><button className="go" onClick={() => { runner.dismissFinished(); setFound(null); void start(drill, next ?? here[0]); }}>{next ? `${next.name}, your go` : 'Again'}</button>{done.bleep && knows(drill) && <button className="line" onClick={() => askPods(() => { runner.dismissFinished(); void start(drill, next ?? here[0]); })}>Set pods again</button>}<button className="line" onClick={leave}>Something else</button></footer>
       </div></main>);
   }
 
@@ -241,7 +246,7 @@ export function App() {
       </div>
       {whoRow(playing, team)}</div>
       {err && <p className="toast" role="alert">{err}</p>}
-      <div className="start"><div className="goes"><button className="go" onClick={() => press(drill)}>{label(drill)}</button>{need(drill) <= pods.length && !['quiz_buzzer', 'hot_cold_radar', 'bleep'].includes(drill.mode) && <button className="line" onClick={() => press(drill, true)}>Start on a hit</button>}</div></div></>}
+      <div className="start"><div className="goes"><button className="go" onClick={() => press(drill)}>{label(drill)}</button>{need(drill) <= pods.length && !['quiz_buzzer', 'hot_cold_radar', 'bleep'].includes(drill.mode) && <button className="line" onClick={() => press(drill, true)}>Start on a hit</button>}{knows(drill) && <button className="line" onClick={() => askPods(() => press(drill))}>Set pods again</button>}</div></div></>}
         </>}
       <Tabs now={tab} go={visit} fresh={!!update} />
       {open === 'pods' && <PodsSheet measure={setRoom} pods={pods} link={{ ...link, run: () => void connect(), stop: () => { enoughNow.current = true; } }} redraw={() => { setPods(podManager.getPods()); again(); }} close={shut} />}
