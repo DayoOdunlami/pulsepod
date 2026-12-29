@@ -28,7 +28,7 @@ import { after, begin, SessionScreen, type Night } from './Session';
 import { PlansSheet, SearchSheet, Shelf, ToolsSheet } from './Shelf';
 import { party, stopParty } from './party';
 import { dials, shows } from './dials';
-import { inTeams, podsFor, sidesFor } from '../domain/sides';
+import { howTheyPlay, inTeams, isKnockout, podsFor, sidesFor } from '../domain/sides';
 import { Dot, WhoRow } from './Who';
 import { coloursFor, GUESTS, isGuest, tally, seated, toKeep } from '../domain/people';
 import { FoldAt, SettingsPage, PodsSheet, RulesSheet } from './Sheets';
@@ -120,10 +120,12 @@ export function App() {
     const v = variant(d), n = podManager.getPods().length;
     if (d.quiz) v.quiz = { ...d.quiz, age: d.quiz.age ?? (d.quiz.together ? youngest(here) : athlete.age ?? 'kids') };
     if (d.mode === 'route' && !d.route?.length) v.targetHits = Math.max(1, Math.round(d.targetHits / n)) * n;
+    // A session scores each person's own go, so there Copycat is never passed round.
+    const relay = !night && isKnockout(d, here.length); if (relay) v.id += `K${d.patterns ?? 3}x${d.misses ?? 1}`;
     // Everyone's own colour, in the games where pods belong to people.
     const players = night ? night.people : seats(d), cols = coloursFor(players, 6);
     if (d.mode === 'quiz_buzzer') v.targetColors = cols;
-    try { await runner.start({ ...v, soundEnabled: settings.sound, voiceEnabled: settings.voice && d.mode === 'color_hunt' }, { athlete, players: players.map((p, i) => ({ name: p.name, colour: cols[i] })), sides: ['versus_2p', 'tug_of_war'].includes(d.mode) ? sidesFor(d, players, settings.team) : undefined, startMode: onTap && d.mode !== 'quiz_buzzer' ? 'on_hit' : 'now' }); } catch (e) { setErr((e as Error).message); }
+    try { await runner.start({ ...v, soundEnabled: settings.sound, voiceEnabled: settings.voice && d.mode === 'color_hunt' }, { athlete, relay, players: players.map((p, i) => ({ name: p.name, colour: cols[i] })), sides: ['versus_2p', 'tug_of_war'].includes(d.mode) ? sidesFor(d, players, settings.team) : undefined, startMode: onTap && d.mode !== 'quiz_buzzer' ? 'on_hit' : 'now' }); } catch (e) { setErr((e as Error).message); }
   };
   // Every finished run comes through here: name the winner, save it, say it.
   const record = (s: SessionRecord) => {
@@ -160,7 +162,7 @@ export function App() {
     unfold(d, `Picked for ${here.length > 1 ? `${here.length} of you` : 'you'}, with ${n} ${n === 1 ? 'pod' : 'pods'}.`); say(coverOf(d).name);
   };
   const press = (d: DrillConfig, onTap = false) => { setOnHit(onTap); show(d.id, coverFor(d).zone); if (podManager.getPods().length >= need(d)) void start(d, undefined, onTap); else { setOpen('pods'); if (!virtual) void connect(); } };
-  const label = (d: DrillConfig) => { const short = need(d) - pods.length; return short <= 0 ? (people.length > 1 && seats(d).length === 1 ? `Go, ${here[0].name}` : 'Go') : link.busy ? `Looking, ${pods.length} of ${settings.have}` : pods.length ? `Find ${short} more ${short === 1 ? 'pod' : 'pods'}` : 'Find pods'; };
+  const label = (d: DrillConfig) => { const short = need(d) - pods.length; return short <= 0 ? ((people.length > 1 && seats(d).length === 1) || (here.length > 1 && !TOGETHER.includes(d.mode) && !d.quiz?.together) ? `Go, ${here[0].name}` : 'Go') : link.busy ? `Looking, ${pods.length} of ${settings.have}` : pods.length ? `Find ${short} more ${short === 1 ? 'pod' : 'pods'}` : 'Find pods'; };
   const preset = (id: string) => PRESET_DRILLS.find((d) => d.id === id) ?? mine.find((d) => d.id === id);
   const plan = (p: Plan) => { const steps = fit(p, preset, pods.length, p.zone === 'Train' ? 1 : here.length); if (steps.length < 2) return setOpen('pods'); setOpen(''); leave(); setNight(begin(p, steps, here)); };
   // Keep the deck on the chosen poster: at once when a deck opens, sliding when he picks from the list.
@@ -175,7 +177,7 @@ export function App() {
   if (room === 'new') return <main className="app"><MeasureRoom pods={pods} onCancel={() => { setRoom(null); setOpen('pods'); }} onDone={(l) => { if (!saveLayout(l)) setErr('This phone is full, so that room was not saved.'); standIn(l); setRoom(null); setOpen('pods'); }} /></main>;
   if (room) return <main className="app"><GuideRoom layout={room} pods={pods} onCancel={() => { setRoom(null); setOpen('pods'); }} onDone={() => { standIn(room); setRoom(null); }} /></main>;
   if (hunt) return <main className="app" style={vars}><Hunt glow={!!drill.glow} pods={pods} virtual={virtual} onStop={() => setHunt(false)} onDone={(f) => { setHunt(false); const s = huntRun(drill, f, here[0], virtual); setFound(s); record(s); }} /></main>;
-  if (live.phase !== 'idle' && !done && live.drill) return <main className="app" style={paint(coverOf(live.drill))}><Play live={live} runner={runner} pods={pods} virtual={virtual} here={night ? (night.steps[night.at] && night.people.length > 1 && !['quiz_buzzer', 'hot_potato', 'tug_of_war', 'versus_2p'].includes(live.drill.mode) ? [night.people[night.turn]] : night.people) : TOGETHER.includes(live.drill.mode) || live.drill.quiz?.together || !going ? seats(live.drill) : [going]} /></main>;
+  if (live.phase !== 'idle' && !done && live.drill) return <main className="app" style={paint(coverOf(live.drill))}><Play live={live} runner={runner} pods={pods} virtual={virtual} here={night ? (night.steps[night.at] && night.people.length > 1 && !['quiz_buzzer', 'hot_potato', 'tug_of_war', 'versus_2p'].includes(live.drill.mode) ? [night.people[night.turn]] : night.people) : TOGETHER.includes(live.drill.mode) || live.drill.quiz?.together || live.relay || !going ? seats(live.drill) : [going]} /></main>;
   if (night) return <main className="app" style={paint(night.steps[night.at] ? coverOf(night.steps[night.at]) : cover)}><SessionScreen key={`${night.at}.${night.turn}`} night={night} slots={pods.map((p) => p.slot)} end={() => setNight(null)} again={() => plan(night.plan)}
     skip={() => setNight({ ...night, at: night.at + 1, turn: 0, turns: [], note: '', wait: 0 })} go={(byItself) => { setNight({ ...night, wait: 0 }); void start(night.steps[night.at], night.people[night.turn], byItself && night.people.length > 1); }} /></main>;
   if (done) {
@@ -204,7 +206,7 @@ export function App() {
     setting('Brightness', 'light dim bright night sunshine', 'How bright the pods are', 'pods', 'Brightness'), setting('Find pods', 'connect bluetooth add battery charge number', 'Connect, number and check charge', 'pods', ''), setting('Measure the room', 'camera distance map metres layout', 'How far apart the pods are', 'pods', 'The room'), setting('Hit check', 'sensitivity force double tap test', 'What a pod can feel', 'pods', 'Hit check'),
   ];
   const playing = seats(drill), filled = playing.slice(here.length), team = inTeams(drill, playing.length) ? sidesFor(drill, playing, settings.team) : null;
-  const rowNote = filled.length ? `Needs ${cover.min === 2 ? 'two' : cover.min}, so ${filled.map((p) => p.name).join(' and ')} fills in` : here.length > playing.length ? `The first ${playing.length} play` : team ? 'Two teams. Tap a name to swap sides' : ['mix', 'know'].includes(drill.quiz?.kind ?? '') && !drill.quiz?.age && here.some((p) => !p.age) ? 'Tap a name to set an age for the questions' : '';
+  const rowNote = filled.length ? `Needs ${cover.min === 2 ? 'two' : cover.min}, so ${filled.map((p) => p.name).join(' and ')} fills in` : here.length > playing.length ? `The first ${playing.length} play` : team ? 'Two teams. Tap a name to swap sides' : here.length > 1 ? howTheyPlay(drill, playing) : ['mix', 'know'].includes(drill.quiz?.kind ?? '') && !drill.quiz?.age && here.some((p) => !p.age) ? 'Tap a name to set an age for the questions' : '';
   const whoRow = (note = '', sides: typeof team = null) => <WhoRow all={people} here={here} setHere={setHere} setAll={setPeople} redraw={again} note={note} sides={sides} />;
   const change = (d: DrillConfig) => setEdits((e) => ({ ...e, [d.id]: d })), normal = (id: string) => setEdits((e) => { const n = { ...e }; delete n[id]; return n; });
   const asMade = (d: DrillConfig) => mine.find((x) => x.id === d.id) ?? PRESET_DRILLS.find((x) => x.id === d.id);

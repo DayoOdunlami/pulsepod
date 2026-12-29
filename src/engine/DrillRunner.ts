@@ -22,6 +22,18 @@ export interface StartDrillOptions {
   players?: { name: string; colour: PodColorId }[];
   /** The colours in a race, when that is people or teams. */
   sides?: Side[];
+  /** Pass the game round these players until one is left. */
+  relay?: boolean;
+}
+
+/** Copycat as a knockout. */
+export interface Relay {
+  round: number;
+  /** Whose go it is, and whether we are waiting for them to hit a light and begin. */
+  turn: number;
+  handover: boolean;
+  /** `out` is the round they went out in, or 0 while they are still in. */
+  players: { name: string; colour: PodColorId; misses: number; out: number; cleared: number; best: number }[];
 }
 
 export interface TapFeedback {
@@ -99,6 +111,7 @@ export interface LiveSessionState {
   /** Numbers of pods that dropped out during this game. */
   dropped: number[];
   sides: Side[];
+  relay: Relay | null;
   /** Hot potato: the pod that just blew, and whose it was, while it is showing. */
   boom: { slot: number; name?: string } | null;
   /** Hot potato: the pod that blew, one for each round. */
@@ -153,6 +166,8 @@ export class DrillRunner {
   private memoryInputIdx = 0;
   private memoryMaxCompleted = 0;
   private memoryLocked = false;
+  private relayReady = false;
+  private relayDone = 0;
   private allOutRemaining = new Set<string>();
   private survivalWindowMs = 1900;
   private survivalLives = 3;
@@ -231,6 +246,7 @@ export class DrillRunner {
       survivalLives: this.survivalLives,
       survivalWindowMs: this.survivalWindowMs,
       roster: pods.map(({ id, slot, name }) => ({ id, slot, name })),
+      relay: options.relay && this.players.length > 1 ? { round: 1, turn: 0, handover: false, players: this.players.map((p) => ({ ...p, misses: 0, out: 0, cleared: 0, best: 0 })) } : null,
       sides: options.sides ?? [drill.targetColors[0] ?? 'cyan', drill.player2Color].map((colour, i) => ({ name: `Player ${i + 1}`, colour, seats: [i] })),
     };
     this.present = new Map(pods.map((p) => [p.id, p.slot]));
@@ -361,7 +377,7 @@ export class DrillRunner {
         return this.renderTugOfWarBoard();
       }
       case 'memory_sequence':
-        if (!this.memorySequence.includes(id)) break;
+        if (this.state.relay?.handover || !this.memorySequence.includes(id)) break;
         for (const t of this.timers) clearTimeout(t);
         this.timers.clear();
         this.memorySequence = this.memorySequence.map((p) => (p === id ? pickRandom([...this.present.keys()]) : p));
@@ -449,6 +465,7 @@ export class DrillRunner {
         this.spawnHomeBaseCue();
         break;
       case 'memory_sequence':
+        if (this.state.relay) { this.relayTurn(); break; }
         this.memorySequence = [];
         this.advanceMemorySequence();
         break;
@@ -565,6 +582,7 @@ export class DrillRunner {
       podCount: this.state.roster.length,
       dropped: this.state.dropped.length || undefined,
       work: drill.work,
+      knockout: this.state.relay ? true : undefined,
       transportKind: this.manager.getTransportKind(),
       hits: [...this.state.hits],
       stats,
@@ -786,6 +804,62 @@ export class DrillRunner {
     this.playMemorySequence();
   }
 
+  // ---- Copycat passed round a group ----
+
+  private get patterns(): number { return Math.max(1, this.state.drill?.patterns ?? 3); }
+  /** Everyone meets the same lengths in the same round. */
+  private relayLength(round: number): number { return (round - 1) * this.patterns + (this.patterns === 1 ? 2 : 1); }
+
+  private relayTurn(): void {
+    const pods = this.manager.getPods().filter((p) => p.connected), r = this.state.relay;
+    if (!r || !pods.length || this.state.phase !== 'running') return;
+    this.relayReady = false;
+    this.relayDone = 0;
+    this.state.relay = { ...r, handover: false };
+    this.memorySequence = Array.from({ length: this.relayLength(r.round) }, () => pickRandom(pods).id);
+    this.playMemorySequence();
+  }
+
+  /** One pattern right or wrong. Carries on, or hands over to whoever is next. */
+  private relayPattern(right: boolean): void {
+    const r = this.state.relay!, drill = this.state.drill!, long = this.memorySequence.length;
+    const players = r.players.map((p, i) => {
+      if (i !== r.turn) return p;
+      if (right) return { ...p, cleared: p.cleared + 1, best: Math.max(p.best, long) };
+      const misses = p.misses + 1;
+      return { ...p, misses, out: misses >= (drill.misses ?? 1) ? r.round : 0 };
+    });
+    this.memoryLocked = true;
+    this.state.relay = { ...r, players };
+    if (right && ++this.relayDone < this.patterns && long < drill.targetHits) {
+      this.emit();
+      this.schedule(() => this.advanceMemorySequence(), 480);
+      return;
+    }
+    let turn = players.findIndex((p, i) => i > r.turn && !p.out), round = r.round;
+    if (turn < 0) {
+      // The round is finished, so everyone has faced the same patterns.
+      if (players.filter((p) => !p.out).length < 2 || this.relayLength(round + 1) > drill.targetHits) {
+        this.emit();
+        this.schedule(() => this.completeRound(), 700);
+        return;
+      }
+      round++;
+      turn = players.findIndex((p) => !p.out);
+    }
+    this.relayReady = false;
+    this.state.relay = { round, turn, handover: true, players };
+    this.state.watchingSequence = false;
+    this.state.cuePrompt = 'NEXT PLAYER';
+    this.emit();
+    // A moment to step away first, so the last player's hands don't start it.
+    this.schedule(() => {
+      const next = players[turn];
+      for (const p of this.manager.getPods().filter((x) => x.connected)) void this.manager.setColor(p.id, POD_COLORS[next.colour].rgb, next.colour, true);
+      this.relayReady = true;
+    }, 1200);
+  }
+
   private playMemorySequence(): void {
     const drill = this.state.drill;
     if (!drill) return;
@@ -796,11 +870,11 @@ export class DrillRunner {
     this.state.sequenceProgress = 0;
     this.state.watchingSequence = true;
     this.state.cuePrompt = `WATCH PATTERN (${this.memorySequence.length})`;
-    this.state.cuePromptColor = drill.targetColors[0] ?? 'violet';
+    const mine = this.state.relay?.players[this.state.relay.turn].colour, colorId = mine ?? drill.targetColors[0] ?? 'violet';
+    this.state.cuePromptColor = colorId;
     this.emit();
 
     void this.manager.turnOffAll();
-    const colorId = drill.targetColors[0] ?? 'violet';
     const flashMs = 460;
     const gapMs = 240;
 
@@ -1229,6 +1303,15 @@ export class DrillRunner {
 
     // Memory sequence mode handles taps across unlit pods
     if (drill.mode === 'memory_sequence') {
+      const relay = this.state.relay;
+      if (relay?.handover) {
+        if (!this.relayReady) return;
+        this.relayReady = false;
+        audioCues.goSignal(drill.soundEnabled);
+        void this.manager.turnOffAll();
+        this.schedule(() => this.relayTurn(), 500);
+        return;
+      }
       if (this.memoryLocked) return;
       const expectedPodId = this.memorySequence[this.memoryInputIdx];
       const colorId = drill.targetColors[0] ?? 'violet';
@@ -1242,13 +1325,14 @@ export class DrillRunner {
         audioCues.hit(drill.soundEnabled, this.state.streak + 1);
         this.memoryInputIdx++;
         this.state.sequenceProgress = this.memoryInputIdx;
-        this.recordOutcome(pod, colorId, 'hit', null, false);
+        this.recordOutcome(pod, colorId, 'hit', null, false, relay ? relay.turn + 1 : undefined);
 
         if (this.memoryInputIdx >= this.memorySequence.length) {
           this.memoryMaxCompleted = Math.max(
             this.memoryMaxCompleted,
             this.memorySequence.length
           );
+          if (relay) return this.relayPattern(true);
           if (this.memorySequence.length >= drill.targetHits) {
             this.completeRound();
             return;
@@ -1260,7 +1344,8 @@ export class DrillRunner {
         }
       } else {
         audioCues.error(drill.soundEnabled);
-        this.recordOutcome(pod, 'red', 'false_tap', null, false);
+        this.recordOutcome(pod, 'red', 'false_tap', null, false, relay ? relay.turn + 1 : undefined);
+        if (relay) return this.relayPattern(false);
         this.finalizeSession();
       }
       return;
@@ -1532,6 +1617,7 @@ export class DrillRunner {
       caught: [],
       boom: null,
       sides: [],
+      relay: null,
       dropNote: null,
     };
   }

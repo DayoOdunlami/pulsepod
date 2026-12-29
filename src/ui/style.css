@@ -106,3 +106,4 @@ textarea { font:inherit; color:inherit; width:100%; border:2px solid #7a81a8; bo
 .app:has(.start .edit) article>svg { visibility:hidden }
 .play:has(.halves) .quick { background:var(--night); color:#fff; border-radius:50%; margin:-8px -4px -8px auto }
 .foot .text { white-space:nowrap } @media (max-width:360px) { .foot { gap:12px; font-size:15px } }
+.in { list-style:none; padding:0; display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; z-index:1 } .in li { border:2px solid; border-radius:6px; padding:5px 12px; font-weight:700 } .in small { font-weight:400; font-size:14px } .in [aria-current] { background:var(--ink); color:var(--night) } .play[style*='#121633'] .in [aria-current] { color:#fff } .in [data-out] { opacity:.6; border-style:dashed }

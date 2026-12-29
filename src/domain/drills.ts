@@ -31,6 +31,10 @@ export interface DrillConfig {
   win?: 'most' | 'first';
   /** Head to head with three or four: two teams, not everyone alone. */
   teams?: boolean;
+  /** Copycat with two or more is a knockout unless this is false: so many patterns, then the next player, and so many misses before you are out. */
+  knockout?: boolean;
+  patterns?: number;
+  misses?: number;
   /** Hotter, colder: a hidden pod lights up as you get close. */
   glow?: boolean;
   /** Hot potato's lights: blue to red as the fuse burns, the colour of whoever's pod it is, or one colour with no warning at all. */
@@ -143,6 +147,8 @@ export interface SessionRecord {
   with?: string[];
   /** How a game between people ended. */
   ending?: { head: string; lead: string; board?: { name: string; big: string; note?: string; place: number }[] };
+  /** Players passed it round until one was left, so there is no single score. */
+  knockout?: boolean;
   /** Who was in this game together and who won it, so there can be a running score. */
   match?: { who: string[]; won: string[] };
   transportKind: 'capacitor' | 'web-bluetooth' | 'virtual';

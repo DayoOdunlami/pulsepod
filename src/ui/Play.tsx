@@ -41,7 +41,12 @@ export function useCaller(live: LiveSessionState, names: string[]) {
     else if (q?.done && !b?.done) say('Yes');
     if (d.win === 'first' && d.mode === 'versus_2p' && live.hits.length > a.hits.length) { const p = live.hits.at(-1)!.player; if (p) say(live.sides[p - 1].name); }
     if (d.mode === 'survival' && live.survivalLives < a.survivalLives) say(live.survivalLives === 1 ? 'Last life' : `${live.survivalLives} left`);
-    if (d.mode === 'memory_sequence' && a.watchingSequence && !live.watchingSequence) say('Your turn');
+    const now = live.relay, then = a.relay;
+    if (now && then && now.players !== then.players) {
+      const gone = now.players.find((p, i) => p.out && !then.players[i].out), missed = now.players.some((p, i) => p.misses > then.players[i].misses);
+      const next = now.handover ? `${now.players[now.turn].name}, hit a light when you are ready` : '';
+      if (gone || missed || next) say(`${gone ? `${gone.name} is out. ` : missed ? 'Missed. ' : ''}${next}`);
+    } else if (d.mode === 'memory_sequence' && a.watchingSequence && !live.watchingSequence) say('Your turn');
     if (live.buzzerWinner && !a.buzzerWinner) say(names[live.buzzerWinner.podSlot - 1] ?? POD_COLORS[live.buzzerWinner.colorId].name);
     if (live.cuePrompt.startsWith('BOOM') && !a.cuePrompt.startsWith('BOOM')) say(live.boom ? `Boom! ${live.boom.name ? `${live.boom.name}, ` : ''}pod ${live.boom.slot}` : 'Boom!');
   }, [live, names]);
@@ -54,7 +59,8 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
   const seat = coloursFor(here, 8);
   const sides = live.sides, duel = m === 'versus_2p' || m === 'tug_of_war', run = live.phase === 'running';
   const flood: PodColorId | null = !run ? null : live.buzzerWinner?.colorId ?? (['color_hunt', 'go_no_go', 'hot_potato'].includes(m) ? live.cuePromptColor : null);
-  const style = flood && !(m === 'hot_potato' && flood === 'amber') ? { background: HEX[flood], color: dark(flood) ? '#121633' : '#fff', '--ink': dark(flood) ? '#121633' : '#fff' } as React.CSSProperties : undefined;
+  const relay = live.relay, turn = relay && ['running'].includes(live.phase) ? relay.players[relay.turn] : null;
+  const style = turn ? { background: HEX[turn.colour], color: dark(turn.colour) ? '#121633' : '#fff', '--ink': dark(turn.colour) ? '#121633' : '#fff' } as React.CSSProperties : flood && !(m === 'hot_potato' && flood === 'amber') ? { background: HEX[flood], color: dark(flood) ? '#121633' : '#fff', '--ink': dark(flood) ? '#121633' : '#fff' } as React.CSSProperties : undefined;
 
   let big = String(live.hitCount), under = '';
   if (live.phase === 'countdown') { big = String(live.countdownValue); under = m === 'hot_potato' && here.length > 1 ? whose(here, live.roster.map((r) => r.slot)) : duel ? sides.map((x) => `${x.name} is ${COLOUR[x.colour].toLowerCase()}`).filter((t) => !/team is/.test(t)).join('. ') || sides.map((x) => `${x.name}: ${x.seats.map((i) => here[i]?.name).join(' and ')}`).join('. ') : c.line; }
@@ -62,7 +68,8 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
   else if (live.phase === 'resting') { big = String(live.restRemainingSec); under = d.work ? `Work. Lights next, round ${live.currentRound + 1} of ${live.totalRounds}` : `Rest. Round ${live.currentRound + 1} of ${live.totalRounds} next`; }
   else if (m === 'color_hunt' && live.cuePromptColor) big = POD_COLORS[live.cuePromptColor].name;
   else if (m === 'go_no_go' && live.cuePrompt.startsWith('HOLD')) big = 'Freeze';
-  else if (m === 'memory_sequence') { big = String(live.sequenceLength); under = live.watchingSequence ? 'Watch' : `Your turn, ${live.sequenceLength - live.sequenceProgress} to go`; }
+  else if (relay?.handover && turn) { big = turn.name; under = 'Your go. Hit any light when you are ready'; }
+  else if (m === 'memory_sequence') { big = String(live.sequenceLength); under = live.watchingSequence ? (turn ? `Watch, ${turn.name}` : 'Watch') : `Your turn, ${live.sequenceLength - live.sequenceProgress} to go`; }
   else if (m === 'hot_potato') { big = live.cuePrompt.startsWith('BOOM') ? 'Boom!' : flood === 'red' ? 'Quick!' : 'Pass it'; under = live.boom ? `${live.boom.name ? `${live.boom.name} was left holding` : 'It was'} pod ${live.boom.slot}` : d.rounds > 1 ? `Round ${live.currentRound} of ${live.totalRounds}` : ''; }
   else if (m === 'quiz_buzzer') { const w = live.buzzerWinner; big = w ? name(w.podSlot - 1, w.colorId) : 'Ask away'; under = w ? `First, in ${(w.reactionMs / 1000).toFixed(2)}s` : 'First to hit their pod answers'; }
   else if (m === 'quiz_pods' && live.question) { big = live.question.text; under = `Question ${live.question.n} of ${d.targetHits}`; }
@@ -78,10 +85,11 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
           {sides.map(({ colour: k, name: called }, i) => <div key={k} style={{ background: HEX[k], color: dark(k) ? '#121633' : '#fff' }}><b>{m === 'tug_of_war' ? '' : live.hits.filter((h) => h.outcome === 'hit' && h.player === i + 1).length}</b><span>{called}</span></div>)}
         </div>)}
       {run && left != null && !['survival', 'all_out', 'route'].includes(m) && <div className="time" style={{ transform: `scaleX(${left / total})` }} />}
-      <header><span>{duel ? '' : here.length > 1 && (['hot_potato', 'quiz_buzzer'].includes(m) || d.quiz?.together) ? c.name : here[0].name}</span>{m === 'survival' && run && <span className="lives" aria-label={`${live.survivalLives} lives left`}>{[1, 2, 3].map((n) => <i key={n} data-on={n <= live.survivalLives || undefined} />)}</span>}<SoundButton /></header>
+      <header><span>{duel ? '' : here.length > 1 && (['hot_potato', 'quiz_buzzer'].includes(m) || d.quiz?.together) ? c.name : turn ? `Round ${relay!.round}` : here[0].name}</span>{m === 'survival' && run && <span className="lives" aria-label={`${live.survivalLives} lives left`}>{[1, 2, 3].map((n) => <i key={n} data-on={n <= live.survivalLives || undefined} />)}</span>}<SoundButton /></header>
       {(!duel || !run) && <div className="now" data-quiz={(m === 'quiz_pods' && run) || undefined}><strong data-long={big.length > 3 || undefined} data-wordy={big.length > 24 || undefined} style={big.length > 6 ? { fontSize: `min(${Math.floor(150 / big.length)}vw, 130px)` } : undefined}>{big}</strong><p>{under}</p></div>}
       {m === 'quiz_pods' && run && live.question && <ul className="answers">{live.question.options.map((o) => <li key={o.podId} data-out={o.out || undefined} data-right={(live.question!.done && o.right) || undefined} style={{ background: HEX[o.colorId], color: dark(o.colorId) ? '#121633' : '#fff' }}>{o.text !== SAYS[o.colorId] && <span>{SAYS[o.colorId]}</span>}<b>{o.text}</b></li>)}</ul>}
       {(virtual || (live.boom && pods.some((p) => settings.spots[p.id]))) && <Floor pods={pods} line={m === 'tug_of_war'} />}
+      {relay && run && <ul className="in">{relay.players.map((p, i) => <li key={p.name} data-out={!!p.out || undefined} aria-current={i === relay.turn || undefined}>{p.name}<small>{p.out ? 'Out' : p.misses ? `${p.misses} of ${d.misses ?? 1} misses` : p.best ? `${p.best} in a row` : 'In'}</small></li>)}</ul>}
       <footer>
         {m === 'quiz_buzzer' && live.buzzerWinner && <><button className="go" onClick={() => runner.resetBuzzerRound(true)}>Right</button><button className="line" onClick={() => runner.resetBuzzerRound(false)}>Wrong</button></>}
         {m === 'quiz_pods' && run && <button className="line" disabled={live.question?.done} onClick={() => runner.skipQuestion()}>Skip</button>}

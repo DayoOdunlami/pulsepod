@@ -6,9 +6,10 @@ One page. If a new game or screen breaks one of these, change the game, or chang
 2. **Change it where you see it.** Everything you can change is on the game's own page, showing what it is set to now. Tap it, and the choices open in place. One tap puts it all back to normal.
 3. **The same choices, in the same order.** Teams, how you win, lights, time, rounds, then the rest. A game shows only the ones that matter to it. Three sit on the page, and the others are under More.
 4. **Players are one tap.** Anyone who has played before is one tap away. Guest adds a player with no typing. Tap a name to change their colour, age or team, or to type over Guest.
-5. **A colour means a person or a team.** The exception is a game where colour is the point, like the quiz or Red light. Red is never a player: it means wrong, or burnt.
-6. **Every game ends properly.** A winner, or your best. Said out loud, shown on the pods, then the running score.
-7. **Different rules, different record.** Changing how a game is scored starts its own bests and its own running score.
+5. **Say how players take part.** With two or more in, the page says which it is: everyone at once, one go each, all together, or a knockout. The pods and the voice then say whose go it is.
+6. **A colour means a person or a team.** The exception is a game where colour is the point, like the quiz or Red light. Red is never a player: it means wrong, or burnt.
+7. **Every game ends properly.** A winner, or your best. Said out loud, shown on the pods, then the running score.
+8. **Different rules, different record.** Changing how a game is scored starts its own bests and its own running score.
 
 ## What a pod can and can't tell us
 

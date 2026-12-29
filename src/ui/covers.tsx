@@ -38,7 +38,7 @@ export const COVERS: Record<DrillMode | 'fresh', Cover> = {
     art: <>{line('M10 150h280', 14, 0.35)}{[30, 90, 150].map((x) => dot(x, 150, 26, '#4fe3ff'))}{[210, 270].map((x) => dot(x, 150, 26, 'var(--pop)'))}{line('M180 60v180', 10)}</> },
   versus_2p: { name: 'Head to head', line: 'Everyone has a colour. Chase your own.', zone: 'Games', people: 'Two or more, or teams', min: 2, max: 6, bg: '#0f7d78', ink: W, tint: '#5fe0d8', deep: '#0f7d78', pop: '#ffb21a',
     art: <>{line('M40 60L130 150L50 240', 22, 1, '#4fe3ff')}{line('M260 60L170 150L250 240', 22, 1, 'var(--pop)')}{dot(130, 150, 34, '#4fe3ff')}{dot(170, 150, 34, 'var(--pop)')}</> },
-  memory_sequence: { name: 'Copycat', line: 'Watch the lights. Play them back.', zone: 'Games', people: 'One or more', min: 1, max: 9, bg: '#2a2f8f', ink: W, tint: '#9aa2ff', deep: '#2a2f8f', pop: '#ff9ddf',
+  memory_sequence: { name: 'Copycat', line: 'Watch the lights, then play them back.', zone: 'Games', people: 'One or more', min: 1, max: 9, bg: '#2a2f8f', ink: W, tint: '#9aa2ff', deep: '#2a2f8f', pop: '#ff9ddf',
     art: <>{line('M60 70L230 100L90 170L240 240', 12, 0.4)}{dot(60, 70, 20)}{dot(230, 100, 30)}{dot(90, 170, 40)}{dot(240, 240, 52, 'var(--pop)')}</> },
 };
 type Kind = { mode: DrillMode; work?: boolean };
@@ -52,7 +52,7 @@ export function mark(s: SessionRecord): { big: string; unit: string; v: number }
   const t = s.stats;
   switch (s.mode) {
     case 'survival': return { big: String(t.totalHits), unit: t.totalHits === 1 ? 'light survived' : 'lights survived', v: t.totalHits };
-    case 'memory_sequence': return { big: String(t.maxSequence), unit: 'in a row', v: t.maxSequence };
+    case 'memory_sequence': return s.knockout ? null : { big: String(t.maxSequence), unit: 'in a row', v: t.maxSequence };
     case 'quiz_pods': return { big: String(t.totalHits), unit: 'right first time', v: t.totalHits };
     case 'quiz_buzzer': case 'hot_potato': case 'tug_of_war': case 'versus_2p': return null;
     case 'hot_cold_radar': { const ms = s.hits.reduce((a, h) => a + (h.reactionMs ?? 0), 0); return ms ? { big: `${Math.round(ms / 1000)}s`, unit: `to find ${s.hits.length === 1 ? 'it' : `all ${s.hits.length}`}`, v: -ms } : null; }

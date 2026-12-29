@@ -1,4 +1,5 @@
 import type { DrillConfig } from '../domain/drills';
+import { isKnockout } from '../domain/sides';
 import { AGES } from '../domain/questions';
 
 /** One thing you can change about a game. The page and the More sheet both draw these, in this order. See docs/BLUEPRINT.md. */
@@ -13,6 +14,11 @@ export function dials(d: DrillConfig, people: number, pods: number): Dial[] {
     if (people > 2 && people < 5) add('teams', 'Play as', !!d.teams, [[false, 'Solo'], [true, 'Teams']], (teams) => ({ teams }), d.teams ? 'Tap a player to swap their team.' : 'Everyone chases their own colour.');
     add<'most' | 'first'>('win', 'Win by', d.win ?? 'most', [['most', 'Most hits'], ['first', 'First hit']], (win) => (win === 'first' ? { win, endCondition: 'hits', targetHits: 10 } : { win, endCondition: 'time' }), d.win === 'first' ? 'All the colours light together. First to hit theirs gets the point, and the rest go dark.' : 'Your colour is always lit somewhere. Hit it, and find the next.');
     if (d.win === 'first') add('to', 'Play to', d.targetHits, nums(5, 10, 20), (targetHits) => ({ targetHits }));
+  }
+  if (m === 'memory_sequence') {
+    const ko = isKnockout(d, people);
+    if (people > 1) add('as', 'Play as', ko, [[true, 'Knockout'], [false, 'One go each']], (knockout) => ({ knockout }), ko ? 'Copy your patterns, then the next player goes. Miss and you are out. Last one in wins.' : 'Each person plays until they miss. The longest pattern wins.');
+    if (ko) { add('each', 'Patterns', d.patterns ?? 3, nums(1, 2, 3), (patterns) => ({ patterns }), 'Then it passes to the next player. Every round gets longer.'); add('miss', 'Out after', d.misses ?? 1, [[1, '1 miss'], [2, '2 misses'], [3, '3 misses']], (misses) => ({ misses }), 'Give small children a longer game with two or three.'); }
   }
   if (m === 'quiz_pods') {
     add<typeof quiz.kind>('ask', 'Ask about', quiz.kind, [['mix', 'A mix'], ['know', 'General knowledge'], ['times', 'Times tables'], ['sums', 'Adding'], ['spelling', 'Spelling'], ['own', 'Our own']], (kind) => ({ quiz: { ...quiz, kind } }), quiz.kind === 'own' ? 'Type your questions under More.' : quiz.kind === 'mix' ? 'Colours and animals for little ones, up to general knowledge for grown ups, with a bit of maths.' : ['times', 'sums', 'spelling'].includes(quiz.kind) ? 'Choose which ones under More.' : undefined);
