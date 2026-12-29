@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { DrillConfig, DrillMode, SessionRecord } from '../domain/drills';
+import { bleepMark } from '../domain/bleep';
 import { quizName } from '../domain/quiz';
 
 export interface Cover { name: string; line: string; zone: 'Train' | 'Games'; bg: string; ink: string; tint: string; deep: string; pop: string; art: ReactNode; people: string; min: number; max: number }
@@ -20,6 +21,8 @@ export const COVERS: Record<DrillMode | 'fresh', Cover> = {
     art: <>{[['#22d3ee', 70, 80], ['#ffd91a', 150, 60], ['#ff4b3a', 235, 95], ['#2ee07a', 60, 190], ['#a06bff', 235, 205]].map(([c, x, y]) => dot(+x, +y, 30, String(c)))}{dot(148, 170, 54, 'var(--pop)')}{ring(148, 170, 76, 8)}</> },
   route: { name: 'Your route', line: 'Set the order once. Then race it.', zone: 'Train', people: 'One player', min: 1, max: 1, bg: '#0f5d3f', ink: W, tint: '#6fe3ae', deep: '#0f5d3f', pop: '#c8ff3d',
     art: <>{line('M45 235V75H150V235H255V75', 16, 0.45)}{[[45, 235], [45, 75], [150, 75], [150, 235], [255, 235]].map(([x, y]) => dot(x, y, 26))}{dot(255, 75, 42, 'var(--pop)')}</> },
+  bleep: { name: 'Bleep test', line: 'End to end before the beep. It keeps getting quicker.', zone: 'Train', people: 'One player', min: 1, max: 1, bg: '#4b1a6b', ink: W, tint: '#c79af0', deep: '#4b1a6b', pop: '#5dffb0',
+    art: <>{line('M50 70H250M250 125H50M50 180H250M250 235H50', 12, 0.4)}{dot(50, 70, 14)}{dot(250, 125, 18)}{dot(50, 180, 24)}{dot(250, 235, 44, 'var(--pop)')}</> },
   home_base: { name: 'Home base', line: 'Out to a light. Back to the middle. Repeat.', zone: 'Train', people: 'One player', min: 1, max: 1, bg: '#c93a1f', ink: W, tint: '#ff8a70', deep: '#c93a1f', pop: SUN,
     art: <>{[[50, 60], [250, 60], [40, 235], [260, 235]].map(([x, y]) => line(`M150 150L${x} ${y}`, 12, 0.45))}{[[50, 60], [250, 60], [40, 235], [260, 235]].map(([x, y]) => dot(x, y, 24))}{dot(150, 150, 50, 'var(--pop)')}</> },
   survival: { name: 'Last light', line: 'Every hit gives you less time. Three misses and out.', zone: 'Train', people: 'One player', min: 1, max: 1, bg: '#7a0f2b', ink: W, tint: '#ff7d9c', deep: '#7a0f2b', pop: '#ff9d2e',
@@ -44,7 +47,7 @@ export const COVERS: Record<DrillMode | 'fresh', Cover> = {
 type Kind = { mode: DrillMode; work?: boolean };
 export const coverFor = (k: Kind): Cover => COVERS[k.work ? 'fresh' : k.mode];
 export const coverOf = (d: DrillConfig): Cover => (d.isCustom ? { ...coverFor(d), name: d.name } : coverFor(d));
-export const ORDER: (DrillMode | 'fresh')[] = ['speed_reflex', 'fresh', 'route', 'home_base', 'go_no_go', 'color_hunt', 'survival', 'all_out', 'hot_cold_radar', 'quiz_pods', 'quiz_buzzer', 'hot_potato', 'tug_of_war', 'versus_2p', 'memory_sequence'];
+export const ORDER: (DrillMode | 'fresh')[] = ['speed_reflex', 'fresh', 'route', 'home_base', 'go_no_go', 'color_hunt', 'survival', 'all_out', 'bleep', 'hot_cold_radar', 'quiz_pods', 'quiz_buzzer', 'hot_potato', 'tug_of_war', 'versus_2p', 'memory_sequence'];
 
 export const s2 = (ms: number | null | undefined) => (ms == null ? null : `${(ms / 1000).toFixed(2)}s`);
 // The one number that sums up a run, and whether bigger is better.
@@ -53,6 +56,7 @@ export function mark(s: SessionRecord): { big: string; unit: string; v: number }
   switch (s.mode) {
     case 'survival': return { big: String(t.totalHits), unit: t.totalHits === 1 ? 'light survived' : 'lights survived', v: t.totalHits };
     case 'memory_sequence': return s.knockout ? null : { big: String(t.maxSequence), unit: 'in a row', v: t.maxSequence };
+    case 'bleep': return s.bleep ? bleepMark(s.bleep) : null;
     case 'quiz_pods': return { big: String(t.totalHits), unit: 'right first time', v: t.totalHits };
     case 'quiz_buzzer': case 'hot_potato': case 'tug_of_war': case 'versus_2p': return null;
     case 'hot_cold_radar': { const ms = s.hits.reduce((a, h) => a + (h.reactionMs ?? 0), 0); return ms ? { big: `${Math.round(ms / 1000)}s`, unit: `to find ${s.hits.length === 1 ? 'it' : `all ${s.hits.length}`}`, v: -ms } : null; }
@@ -73,6 +77,7 @@ export function facts(d: DrillConfig) {
   if (d.mode === 'hot_potato') return `${d.rounds} ${d.rounds === 1 ? 'round' : 'rounds'}. ${d.potato === 'blind' ? 'No warning' : d.potato === 'own' ? 'Your own colours' : 'Heats up'}`;
   if (d.mode === 'versus_2p') return d.win === 'first' ? `First hit, up to ${d.targetHits}` : `Most hits in ${d.durationSec} seconds`;
   if (d.mode === 'tug_of_war') return 'First to win';
+  if (d.mode === 'bleep') return 'Until you miss two beeps';
   if (d.mode === 'survival') return 'Three misses';
   if (d.mode === 'memory_sequence') return 'Until you miss';
   if (d.mode === 'all_out') return `${d.rounds} ${d.rounds === 1 ? 'round' : 'rounds'}`;

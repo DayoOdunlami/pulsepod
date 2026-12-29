@@ -1,4 +1,5 @@
 import type { SessionRecord } from '../domain/drills';
+import { byLevel } from '../domain/bleep';
 import { rounds } from '../domain/story';
 import { place } from './floor';
 
@@ -16,6 +17,18 @@ export function RunPicture({ run, small }: { run: SessionRecord; small?: boolean
       {!small && <><circle cx={sx} cy={sy} r="24" fill="var(--ink)" /><text x={sx} y={sy + 6} textAnchor="middle" fontSize="17" fontWeight="700" fill="var(--ground)">{(hi / 1000).toFixed(1)}</text></>}
     </svg>
   );
+}
+
+// How much time he had left at the beep in each level. Short bars are where it got hard, and below the line is late.
+export function Spare({ run, small }: { run: SessionRecord; small?: boolean }) {
+  const l = byLevel(run.bleep!); if (!l.length) return null;
+  const w = 300 / Math.max(3, l.length), base = small ? 210 : 190, top = Math.max(0.3, ...l.map((x) => x.left));
+  return (
+    <svg className="picture" viewBox="0 0 300 250" role="img" aria-label={`Time to spare at each level: ${l.map((x) => `level ${x.level}, ${Math.round(x.left * 100)}%`).join('; ')}`}>
+      {l.map((x, i) => { const h = Math.max(4, (Math.abs(x.left) / top) * (x.left < 0 ? 40 : 165)), cx = i * w + w / 2; return <g key={x.level} textAnchor="middle" fill="var(--ink)" fontWeight="700">
+        <rect x={cx - w * 0.38} y={x.left < 0 ? base : base - h} width={w * 0.76} height={Math.min(h, 165)} rx={Math.min(5, w / 5)} fill={x.left < 0.1 ? 'var(--pop)' : 'var(--ink)'} />{!small && (l.length < 11 || !(i % 3)) && <text x={cx} y="245" fontSize="15">{x.level}</text>}</g>; })}
+      <line x1="0" x2="300" y1={base} y2={base} stroke="var(--ink)" strokeWidth="2" opacity=".5" />
+    </svg>);
 }
 
 // Each round as a bar, taller is slower. The first is you fresh.

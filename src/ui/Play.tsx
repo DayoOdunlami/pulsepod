@@ -28,9 +28,17 @@ export function useCaller(live: LiveSessionState, names: string[]) {
     const a = was.current, d = live.drill; was.current = live;
     if (!d) { told.current = ''; return; }
     const once = (k: string, t: string) => { if (told.current !== k) { told.current = k; say(t); } };
-    if (live.phase === 'armed' && a.phase !== 'armed') say(`${names[0]}, hit any light to start`);
+    if (live.phase === 'armed' && a.phase !== 'armed') say(d.mode === 'bleep' ? `${names[0]}, hit the pod where you want to start` : `${names[0]}, hit any light to start`);
+    const t = live.bleep, u = a.bleep;
+    if (t && u && live.phase === 'armed' && t.step === 'second' && u.step === 'first') say('Now the one at the other end. That is where you start');
+    if (t && u && live.phase === 'running') {
+      if (t.step === 'learn' && u.step !== 'learn') say('Run easy. I am learning your pace');
+      else if (live.cuePrompt === 'BEEPS NEXT' && a.cuePrompt !== 'BEEPS NEXT') say('Got it. Now beat the beep');
+      else if (t.late > u.late) say('Late. Catch up');
+      else if (t.step === 'go' && t.level > u.level) setTimeout(() => say(`Level ${t.level}`), 450);
+    }
     if (live.phase === 'countdown' && (a.phase !== 'countdown' || a.countdownValue !== live.countdownValue)) say(String(live.countdownValue));
-    if (live.phase === 'running' && a.phase !== 'running' && d.mode !== 'color_hunt' && d.mode !== 'quiz_pods') say(d.mode === 'quiz_buzzer' ? 'Buzzers ready' : 'Go');
+    if (live.phase === 'running' && a.phase !== 'running' && d.mode !== 'color_hunt' && d.mode !== 'quiz_pods' && (d.mode !== 'bleep' || d.room)) say(d.mode === 'quiz_buzzer' ? 'Buzzers ready' : 'Go');
     if (live.phase === 'resting' && a.phase !== 'resting') say(`${d.work ? 'Work hard' : 'Rest'}. ${live.restRemainingSec} seconds`);
     if (live.phase === 'resting' && d.work && live.restRemainingSec === 10 && d.restSec > 15) once(`near${live.currentRound}`, 'Ten seconds. Get to your pods');
     if (live.phase !== 'running') return;
@@ -66,6 +74,7 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
 
   let big = String(live.hitCount), under = '';
   if (live.phase === 'countdown') { big = String(live.countdownValue); under = m === 'hot_potato' && here.length > 1 ? whose(here, live.roster.map((r) => r.slot)) : duel ? sides.map((x) => `${x.name} is ${COLOUR[x.colour].toLowerCase()}`).filter((t) => !/team is/.test(t)).join('. ') || sides.map((x) => `${x.name}: ${x.seats.map((i) => here[i]?.name).join(' and ')}`).join('. ') : c.line; }
+  else if (live.phase === 'armed' && live.bleep) { big = live.bleep.step === 'second' ? 'Far end' : 'Hit a pod'; under = live.bleep.step === 'second' ? 'Now hit the pod at the other end. You start from there' : d.wall || live.roster.length < 3 ? 'The one where you are standing' : 'The pod at one end of your room'; }
   else if (live.phase === 'armed') { big = 'Hit'; under = 'any light to start'; }
   else if (live.phase === 'resting') { big = String(live.restRemainingSec); under = d.work ? `Work. Lights next, round ${live.currentRound + 1} of ${live.totalRounds}` : `Rest. Round ${live.currentRound + 1} of ${live.totalRounds} next`; }
   else if (m === 'color_hunt' && live.cuePromptColor) big = POD_COLORS[live.cuePromptColor].name;
@@ -75,10 +84,11 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
   else if (m === 'hot_potato') { big = live.cuePrompt.startsWith('BOOM') ? 'Boom!' : flood === 'red' ? 'Quick!' : 'Pass it'; under = live.boom ? `${live.boom.name ? `${live.boom.name} was left holding` : 'It was'} pod ${live.boom.slot}` : d.rounds > 1 ? `Round ${live.currentRound} of ${live.totalRounds}` : ''; }
   else if (m === 'quiz_buzzer') { const w = live.buzzerWinner; big = w ? name(w.podSlot - 1, w.colorId) : 'Ask away'; under = w ? `First, in ${(w.reactionMs / 1000).toFixed(2)}s` : 'First to hit their pod answers'; }
   else if (m === 'quiz_pods' && live.question) { big = live.question.text; under = `Question ${live.question.n} of ${d.targetHits}`; }
+  else if (live.bleep) { const b = live.bleep; big = b.step === 'go' ? `${b.level}.${b.shuttle}` : 'Easy'; under = b.step !== 'go' ? (live.cuePrompt === 'BEEPS NEXT' ? 'Got your pace. Now beat the beep' : 'Run end to end while it learns your pace') : b.late ? 'Late. Catch up by the next beep' : `Level ${b.level}, ${b.shuttle} of ${b.of}`; }
   else if (m === 'route') under = `of ${d.targetHits}`;
   else if (d.rounds > 1) under = `Round ${live.currentRound} of ${live.totalRounds}`;
 
-  const total = d.durationSec * 1000, left = live.remainingMs;
+  const total = live.bleep?.gapMs || d.durationSec * 1000, left = live.remainingMs;
   const tug = m === 'tug_of_war' && run ? (live.tugFrontier / Math.max(1, live.tugTotal)) * 100 : 50;
   return (
     <div className="play" style={style} data-flood={floodColor || undefined} data-ink-dark={inkDark ? 'true' : undefined} data-virtual={virtual || undefined}>
@@ -95,7 +105,7 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
       <footer>
         {m === 'quiz_buzzer' && live.buzzerWinner && <><button className="go" onClick={() => runner.resetBuzzerRound(true)}>Right</button><button className="line" onClick={() => runner.resetBuzzerRound(false)}>Wrong</button></>}
         {m === 'quiz_pods' && run && <button className="line" disabled={live.question?.done} onClick={() => runner.skipQuestion()}>Skip</button>}
-        <button className="line" onClick={() => void runner.stop(m === 'quiz_buzzer')}>{m === 'quiz_buzzer' ? 'Finish' : 'Stop'}</button>
+        <button className="line" onClick={() => void runner.stop(m === 'quiz_buzzer' || m === 'bleep')}>{m === 'quiz_buzzer' || (live.bleep?.step === 'go' && run) ? 'Finish' : 'Stop'}</button>
       </footer>
       {m === 'quiz_buzzer' && Object.keys(live.buzzerScores).length > 0 && <ol className="scores">{live.roster.filter((p) => live.buzzerScores[p.id]).map((p) => <li key={p.id}>{name(p.slot - 1, seat[(p.slot - 1) % 8])} <b>{live.buzzerScores[p.id]}</b></li>)}</ol>}
     </div>);

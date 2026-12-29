@@ -58,6 +58,12 @@ class AudioCueEngine {
     this.tone(880, 180, 'triangle', 0.18);
   }
 
+  /** Loud, because it has to carry across a room. Two for a new level, three when it is over. */
+  bleep(enabled: boolean, times = 1): void {
+    if (!enabled) return;
+    for (let i = 0; i < times; i++) this.tone(1000, 170, 'square', 0.4, i * 240);
+  }
+
   arm(enabled: boolean): void {
     if (!enabled) return;
     this.tone(440, 80, 'sine', 0.11);

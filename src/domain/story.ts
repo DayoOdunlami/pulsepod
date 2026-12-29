@@ -1,3 +1,4 @@
+import { bleepNotes } from './bleep';
 import type { Side } from './sides';
 import type { HitRecord, SessionRecord } from './drills';
 
@@ -21,6 +22,7 @@ export function freshAndTired(s: SessionRecord): { fresh: number; tired: number;
 }
 
 export function notes(s: SessionRecord): string[] {
+  if (s.bleep) return bleepNotes(s);
   const t = s.stats, out: string[] = [], hits = good(s);
   if (hits.length < 4) return out;
   if (t.leftAvgMs != null && t.rightAvgMs != null && Math.abs(t.leftAvgMs - t.rightAvgMs) > 25) out.push(`Your ${t.leftAvgMs > t.rightAvgMs ? 'left' : 'right'} side was slower by ${s2(Math.abs(t.leftAvgMs - t.rightAvgMs))}`);
@@ -36,7 +38,7 @@ export const distance = (c: { metres: number; perSecond: number }) => `At least 
 export function deeper(s: SessionRecord): string[] {
   const hits = good(s), t = s.stats, out: string[] = [];
   if (s.covered) out.push(distance(s.covered));
-  if (hits.length < 6) return out;
+  if (hits.length < 6 || s.bleep) return out;
   if (t.fastestMs != null) out.push(`Quickest hit: ${s2(t.fastestMs)}`);
   const pods = new Map<number, number[]>();
   for (const h of hits) pods.set(h.podSlot, [...(pods.get(h.podSlot) ?? []), h.reactionMs]);

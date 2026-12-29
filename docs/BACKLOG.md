@@ -10,8 +10,13 @@ Games survive a dropped pod. In app updates. Safe history and a copy you can kee
 
 Grid front page with sort, filter and search. Fair play. Sessions and workouts, and make your own. Pick for us. Quiz pods. Hit check for other moves.
 
+Bleep test, in Train. Any room from 4 to 20 metres, or no distance at all.
+
 Left for later, on purpose:
 
+- Bleep test for two people at once. A pod can't tell who hit it, so it needs a pod each at both ends.
+- An estimate of VO2 max from the bleep test, once the published formula has been read properly.
+- Reading a Concept2 SkiErg or rower straight over Bluetooth. Until then: ErgData, or a photo of the end screen.
 - Fair play covers games played in turns. Head to head and Tug of war still go on raw hits, so a head start for small children is the next step.
 - Sessions you make stay on that device. They don't sync through the family code yet.
 - Quiz pods: two people racing for the same answer, and reading ages for the spelling lists.

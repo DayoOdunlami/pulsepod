@@ -10,11 +10,11 @@ import { deleteCustomDrill, loadAthletes, loadCustomDrills, loadSessions, saveSe
 import { best, COVERS, coverFor, coverOf, facts, mark, ORDER, s2 } from './covers';
 import { HowItPlays } from './HowItPlays';
 import { Hunt, Play, whose } from './Play';
-import { Rounds, RunPicture } from './RunPicture';
+import { Rounds, RunPicture, Spare } from './RunPicture';
 import { activeSkin, keep, lightingOf, say, settings } from './settings';
 import { GuideRoom, MeasureRoom, type Layout } from '../measure';
 import { saveLayout } from '../storage/store';
-import { howFar, standIn } from './room';
+import { howFar, standIn, laneOf } from './room';
 import { keepInStep, watch } from '../sync/sync';
 import { check, type Update } from './updates';
 import { HistoryPage } from './History';
@@ -35,7 +35,9 @@ import { FoldAt, SettingsPage, PodsSheet, RulesSheet } from './Sheets';
 
 const runner = new DrillRunner(podManager), native = Capacitor.isNativePlatform();
 type Open = '' | 'pods' | 'rules' | 'tools' | 'search' | 'plans';
-const variant = (d: DrillConfig) => ({ ...d, id: `${d.id}~${d.endCondition === 'time' ? d.durationSec : d.targetHits}x${d.rounds}x${d.simultaneousLights}x${d.lightTimeoutMs}${d.work ? `w${d.restSec}` : ''}${d.route?.length ? `r${d.route.join('.')}` : ''}${d.win === 'first' ? 'F' : ''}${d.teams ? 'M' : ''}${d.quiz ? `q${quizKey(d.quiz)}` : ''}` });
+/** A room measured twice is never quite the same number, so runs in it are kept together to the nearest half metre. */
+const laneKey = (m: number) => Math.round(m * 2) / 2;
+const variant = (d: DrillConfig) => ({ ...d, id: `${d.id}~${d.endCondition === 'time' ? d.durationSec : d.targetHits}x${d.rounds}x${d.simultaneousLights}x${d.lightTimeoutMs}${d.work ? `w${d.restSec}` : ''}${d.route?.length ? `r${d.route.join('.')}` : ''}${d.win === 'first' ? 'F' : ''}${d.teams ? 'M' : ''}${d.mode === 'bleep' ? `L${laneKey(laneOf(d))}${d.wall ? 'W' : ''}` : ''}${d.quiz ? `q${quizKey(d.quiz)}` : ''}` });
 
 const huntRun = (d: DrillConfig, f: { pod: PodState; ms: number }[], who: AthleteProfile, virtual: boolean): SessionRecord => {
   const now = Date.now(), total = f.reduce((a, x) => a + x.ms, 0);
@@ -44,7 +46,7 @@ const huntRun = (d: DrillConfig, f: { pod: PodState; ms: number }[], who: Athlet
 };
 
 // Words people might use for a game that are not in its name.
-const HINTS: Record<string, string> = { speed_reflex: 'reaction speed quick fast sprint', fresh: 'hyrox fitness tired work endurance', route: 'order pattern agility course', home_base: 'footwork agility feet middle', go_no_go: 'green stop freeze focus', color_hunt: 'color listen focus', survival: 'lives endurance', all_out: 'sprint clear race', hot_cold_radar: 'hide seek find lost warmer', quiz_pods: 'age toddler general knowledge colours trivia animals times tables maths math spelling learn school sums', quiz_buzzer: 'trivia questions buzzer', hot_potato: 'bomb pass party', tug_of_war: 'pull line battle', versus_2p: 'versus battle race', memory_sequence: 'memory simon remember pattern' };
+const HINTS: Record<string, string> = { speed_reflex: 'reaction speed quick fast sprint', fresh: 'hyrox fitness tired work endurance', bleep: 'beep test shuttle run fitness pacer multi stage endurance cardio hyrox level', route: 'order pattern agility course', home_base: 'footwork agility feet middle', go_no_go: 'green stop freeze focus', color_hunt: 'color listen focus', survival: 'lives endurance', all_out: 'sprint clear race', hot_cold_radar: 'hide seek find lost warmer', quiz_pods: 'age toddler general knowledge colours trivia animals times tables maths math spelling learn school sums', quiz_buzzer: 'trivia questions buzzer', hot_potato: 'bomb pass party', tug_of_war: 'pull line battle', versus_2p: 'versus battle race', memory_sequence: 'memory simon remember pattern' };
 const guest = (id: string) => { const g = GUESTS.find((p) => p.id === id); return g && { ...g, age: settings.guestAge[id], colour: settings.guestColour[id] }; };
 const NIGHT = { '--bg': '#121633', '--on': '#ffffff', '--tint': '#c3caf2', '--deep': '#121633', '--pop': '#ffd91a' } as React.CSSProperties;
 
@@ -124,6 +126,7 @@ export function App() {
     if (!night && turns[0] && (turns[0].drillId !== variant(d).id || turns.length >= here.length)) setTurns([]);
     if (d.mode === 'hot_cold_radar') return setHunt(true);
     const v = variant(d), n = podManager.getPods().length;
+    if (d.mode === 'bleep') { v.wall = !!d.wall || n < 2; v.room = laneOf(d); if (v.wall !== !!d.wall) v.id = variant({ ...d, wall: v.wall, room: v.room }).id; }
     if (d.quiz) v.quiz = { ...d.quiz, age: d.quiz.age ?? (d.quiz.together ? youngest(here) : athlete.age ?? 'kids') };
     if (d.mode === 'route' && !d.route?.length) v.targetHits = Math.max(1, Math.round(d.targetHits / n)) * n;
     // A session scores each person's own go, so there Copycat is never passed round.
@@ -194,7 +197,7 @@ export function App() {
         <header><span>{m && !shared(done) ? done.athleteName : c.name}</span></header>
         <h1 data-num={(!!m && !whole) || undefined}>{whole ? (champs.length > 1 ? 'A tie' : `${champs[0]} wins`) : m?.big ?? done.ending?.head ?? 'Done'}</h1>
         <p className="lead">{whole ? `${champs.length > 1 ? `${champs.join(' and ')}. ` : match!.byFair ? 'On fair play. ' : ''}${done.athleteName} got ${m!.big}, ${m!.unit}.` : m ? `${m.unit}. ${done.dropped ? 'A pod dropped out, so this one does not count as a best.' : !b ? 'First one on the wall.' : m.v > mark(b)!.v ? `New best, was ${mark(b)!.big}.` : `Your best is ${mark(b)!.big}.`}` : done.ending?.lead}</p>
-        {match ? <div className="match">{!whole && <h2>So far</h2>}<ol className="board">{match.rows.map((x) => <li key={x.id}><span>{x.place}</span>{dot(x.name)}{x.name}<em>{x.big}</em>{match.byFair && <b>{x.score}</b>}</li>)}</ol><p>{match.byFair ? 'Fair play: 100 is your own usual, and more is better.' : settings.fair && match.rows.some((x) => isGuest(x.id)) ? 'Fair play needs everyone to have a name, so this goes by the score.' : settings.fair ? `Fair play starts after three goes each. ${match.rows.filter((x) => x.need).map((x) => `${x.name} needs ${x.need} more`).join(', ')}.` : ''}</p></div> : done.ending?.board?.length ? <ol className="board">{done.ending.board.map((x) => <li key={x.name}><span>{x.place}</span>{dot(x.name)}<div className="who-won">{x.name}{x.note && <small>{x.note}</small>}</div><em>{x.big}</em></li>)}</ol> : ft ? <Rounds run={done} /> : <RunPicture run={done} />}
+        {match ? <div className="match">{!whole && <h2>So far</h2>}<ol className="board">{match.rows.map((x) => <li key={x.id}><span>{x.place}</span>{dot(x.name)}{x.name}<em>{x.big}</em>{match.byFair && <b>{x.score}</b>}</li>)}</ol><p>{match.byFair ? 'Fair play: 100 is your own usual, and more is better.' : settings.fair && match.rows.some((x) => isGuest(x.id)) ? 'Fair play needs everyone to have a name, so this goes by the score.' : settings.fair ? `Fair play starts after three goes each. ${match.rows.filter((x) => x.need).map((x) => `${x.name} needs ${x.need} more`).join(', ')}.` : ''}</p></div> : done.ending?.board?.length ? <ol className="board">{done.ending.board.map((x) => <li key={x.name}><span>{x.place}</span>{dot(x.name)}<div className="who-won">{x.name}{x.note && <small>{x.note}</small>}</div><em>{x.big}</em></li>)}</ol> : done.bleep ? <><Spare run={done} /><p className="lead">Time to spare at the beep, level by level</p></> : ft ? <Rounds run={done} /> : <RunPicture run={done} />}
         {ran && <p className="tally">{ran}</p>}
         {!match && m && !shared(done) && <ul className="notes">{f?.score != null && <li>{f.score > 102 ? `${f.score - 100}% better than your usual` : f.score < 98 ? `${100 - f.score}% off your usual` : 'Right on your usual'}</li>}{ft && <li>{ft.cost > 15 ? `Being tired cost you ${s2(ft.cost)} a light` : ft.cost < -15 ? `You got quicker as you went, by ${s2(-ft.cost)} a light` : 'Tired, you were as quick as fresh'}</li>}{done.covered && <li>{distance(done.covered)}</li>}{notes(done).slice(0, ft || done.covered || f?.score != null ? 2 : 3).map((n) => <li key={n}>{n}</li>)}</ul>}
         <footer><button className="go" onClick={() => { runner.dismissFinished(); setFound(null); void start(drill, next ?? here[0]); }}>{next ? `${next.name}, your go` : 'Again'}</button><button className="line" onClick={leave}>Something else</button></footer>
@@ -215,7 +218,7 @@ export function App() {
   // How these people play this game, said in the game's own words under its name.
   const takes = here.length > playing.length ? `The first ${playing.length} play` : howTheyPlay(drill, playing);
   const whoRow = (inGame?: typeof playing, sides: typeof team = null) => <WhoList key={inGame ? drill.id : 'plans'} all={people} here={here} playing={inGame} setHere={setHere} setAll={setPeople} redraw={again} sides={sides} />;
-  const change = (d: DrillConfig) => setEdits((e) => ({ ...e, [d.id]: d })), normal = (id: string) => setEdits((e) => { const n = { ...e }; delete n[id]; return n; });
+  const change = (d: DrillConfig) => { if (d.mode === 'bleep' && d.room != null) keep({ lane: d.room }); setEdits((e) => ({ ...e, [d.id]: d })); }, normal = (id: string) => setEdits((e) => { const n = { ...e }; delete n[id]; return n; });
   const asMade = (d: DrillConfig) => mine.find((x) => x.id === d.id) ?? PRESET_DRILLS.find((x) => x.id === d.id);
   const shut = () => { setOpen(''); setFold(''); };
   return (
@@ -238,7 +241,7 @@ export function App() {
       </div>
       {whoRow(playing, team)}</div>
       {err && <p className="toast" role="alert">{err}</p>}
-      <div className="start"><div className="goes"><button className="go" onClick={() => press(drill)}>{label(drill)}</button>{need(drill) <= pods.length && !['quiz_buzzer', 'hot_cold_radar'].includes(drill.mode) && <button className="line" onClick={() => press(drill, true)}>Start on a hit</button>}</div></div></>}
+      <div className="start"><div className="goes"><button className="go" onClick={() => press(drill)}>{label(drill)}</button>{need(drill) <= pods.length && !['quiz_buzzer', 'hot_cold_radar', 'bleep'].includes(drill.mode) && <button className="line" onClick={() => press(drill, true)}>Start on a hit</button>}</div></div></>}
         </>}
       <Tabs now={tab} go={visit} fresh={!!update} />
       {open === 'pods' && <PodsSheet measure={setRoom} pods={pods} link={{ ...link, run: () => void connect(), stop: () => { enoughNow.current = true; } }} redraw={() => { setPods(podManager.getPods()); again(); }} close={shut} />}

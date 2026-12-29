@@ -1,3 +1,4 @@
+import type { BleepResult } from './bleep';
 import type { PodColorId } from '../ble/protocol';
 import type { Age } from './questions';
 import type { Quiz } from './quiz';
@@ -18,7 +19,8 @@ export type DrillMode =
   | 'hot_potato'
   | 'tug_of_war'
   | 'hot_cold_radar'
-  | 'route';
+  | 'route'
+  | 'bleep';
 
 export type TransitionMode = 'hit' | 'hit_or_timeout' | 'fixed_tempo';
 export type EndCondition = 'time' | 'hits';
@@ -27,6 +29,10 @@ export interface DrillConfig {
   id: string;
   /** route mode: pod slots in the order they light */
   route?: number[];
+  /** Bleep test: metres from end to end, or 0 to just run. Left out, it is whatever the room is known to be. */
+  room?: number;
+  /** Bleep test: one pod, and turn at a wall or a line. */
+  wall?: boolean;
   /** Head to head: most hits when time runs out, or a point to whoever hits theirs first. */
   win?: 'most' | 'first';
   /** Head to head with three or four: two teams, not everyone alone. */
@@ -149,6 +155,7 @@ export interface SessionRecord {
   ending?: { head: string; lead: string; board?: { name: string; big: string; note?: string; place: number }[] };
   /** Players passed it round until one was left, so there is no single score. */
   knockout?: boolean;
+  bleep?: BleepResult;
   /** Who was in this game together and who won it, so there can be a running score. */
   match?: { who: string[]; won: string[] };
   transportKind: 'capacitor' | 'web-bluetooth' | 'virtual';
@@ -199,6 +206,7 @@ export const MODE_LABELS: Record<DrillMode, { label: string; summary: string; wo
     summary: 'Progressive overload: window shrinks 7% every hit. 3 strikes out.',
     world: 'train',
   },
+  bleep: { label: 'Bleep test', summary: 'Beat the beep, end to end, as it gets quicker.', world: 'train' },
   route: { label: 'Your route', summary: 'Pods light in the order you set.', world: 'train' },
   hot_cold_radar: {
     label: 'Hotter & Colder',
@@ -250,6 +258,12 @@ export const PRESET_DRILLS: DrillConfig[] = [
     minPods: 1, targetColors: ['green'], distractorColor: 'red', distractorChance: 0, player2Color: 'amber',
     simultaneousLights: 1, transition: 'hit', lightTimeoutMs: 3000, delayMinMs: 120, delayMaxMs: 420,
     endCondition: 'time', durationSec: 20, targetHits: 25, rounds: 5, restSec: 60, soundEnabled: true, voiceEnabled: false,
+  },
+  {
+    id: 'preset-bleep', name: 'Bleep test', subtitle: 'Beat the beep, end to end', mode: 'bleep', isCustom: false,
+    minPods: 1, targetColors: ['green'], distractorColor: 'red', distractorChance: 0, player2Color: 'amber',
+    simultaneousLights: 1, transition: 'hit', lightTimeoutMs: 3000, delayMinMs: 0, delayMaxMs: 0,
+    endCondition: 'hits', durationSec: 0, targetHits: 1, rounds: 1, restSec: 10, soundEnabled: true, voiceEnabled: false,
   },
   {
     id: 'preset-route', name: 'Your route', subtitle: 'Pods light in the order you set', mode: 'route', isCustom: false,

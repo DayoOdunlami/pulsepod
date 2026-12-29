@@ -3,7 +3,7 @@ import type { AthleteProfile, SessionRecord } from '../domain/drills';
 import { gettingBetter, records, week } from '../domain/history';
 import { sessionToCsv } from '../storage/store';
 import { coverFor, mark } from './covers';
-import { RunPicture } from './RunPicture';
+import { RunPicture, Spare } from './RunPicture';
 import { RunSheet } from './RunSheet';
 
 const skin = (s: SessionRecord) => { const c = coverFor(s); return { '--ground': c.bg, '--ink': c.ink, '--pop': c.pop } as React.CSSProperties; };
@@ -25,7 +25,7 @@ export function HistoryPage({ sessions, people, first, who0, changed, head }: { 
         {top.length > 0 && <><h3>Who holds the record</h3><ul className="rows">{top.slice(0, 8).map((r) => <li key={r.drillId}><button className="row" onClick={() => setOpen(r.id)}><i style={{ background: coverFor(r).bg }} /><span>{coverFor(r).name}<small>{r.athleteName}</small></span><b>{mark(r)!.big}</b></button></li>)}</ul></>}
         <h3>{runsWord(wall.length)}</h3>
         <div className="wall">{wall.slice(0, more).map((s) => { const c = coverFor(s), m = mark(s), day = new Date(s.finishedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); return (
-          <button key={s.id} className="tile" onClick={() => setOpen(s.id)} style={skin(s)}>{s.hits.filter((h) => h.outcome === 'hit' && h.reactionMs).length > 1 ? <RunPicture run={s} small /> : <svg viewBox="-10 -10 320 320" aria-hidden="true">{c.art}</svg>}<b>{m?.big ?? s.ending?.head ?? c.name}</b><span>{m ? `${s.athleteName}, ${c.name}` : c.name}</span><span>{day}</span></button>); })}</div>
+          <button key={s.id} className="tile" onClick={() => setOpen(s.id)} style={skin(s)}>{s.bleep?.spare.length ? <Spare run={s} small /> : s.hits.filter((h) => h.outcome === 'hit' && h.reactionMs).length > 1 ? <RunPicture run={s} small /> : <svg viewBox="-10 -10 320 320" aria-hidden="true">{c.art}</svg>}<b>{m?.big ?? s.ending?.head ?? c.name}</b><span>{m ? `${s.athleteName}, ${c.name}` : c.name}</span><span>{day}</span></button>); })}</div>
         {wall.length > more && <button className="line wide older" onClick={() => setMore(more + 24)}>Show older</button>}
         <button className="text" onClick={() => void navigator.clipboard?.writeText(wall.map(sessionToCsv).join('\n'))}>Copy these results as a spreadsheet</button></>}
     </section>{seen && <RunSheet run={seen} all={sessions} go={setOpen} close={() => setOpen('')} gone={changed} />}</>);

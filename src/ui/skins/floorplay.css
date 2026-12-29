@@ -293,3 +293,18 @@
   border-radius: 999px;
   border: 2px solid var(--s-line-strong);
 }
+
+/* Live play takes the game's own colour, so the writing always shows. The finish sits on paper. */
+[data-skin='floorplay'] .play:not([data-flood]) {
+  background: var(--bg);
+  color: var(--on);
+  --ink: var(--on);
+  --ground: var(--bg);
+}
+
+[data-skin='floorplay'] .result {
+  background: var(--s-canvas);
+  color: var(--s-ink);
+  --ink: var(--s-ink);
+  --ground: var(--s-canvas);
+}

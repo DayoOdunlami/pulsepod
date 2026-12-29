@@ -3,7 +3,7 @@ import type { SessionRecord } from '../domain/drills';
 import { deeper, freshAndTired, notes, sameGame, trend } from '../domain/story';
 import { deleteSession } from '../storage/store';
 import { coverFor, mark, s2 } from './covers';
-import { Rounds, RunPicture } from './RunPicture';
+import { Rounds, RunPicture, Spare } from './RunPicture';
 import { Sheet } from './Sheets';
 
 const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -16,7 +16,7 @@ export function RunSheet({ run, all, go, close, gone }: { run: SessionRecord; al
   return (
     <Sheet title={c.name} close={close}>
       <p>{m ? `${run.athleteName}, ` : ''}{when(run.finishedAt)}</p>
-      <div className="show" style={{ '--ground': c.bg, '--ink': c.ink, '--pop': c.pop } as React.CSSProperties}><b>{m?.big ?? run.ending?.head ?? 'Done'}</b><span>{m?.unit ?? run.ending?.lead}</span>{run.ending?.board?.length ? <ol className="board">{run.ending.board.map((r) => <li key={r.name}><span>{r.place}</span><div className="who-won">{r.name}{r.note && <small>{r.note}</small>}</div><em>{r.big}</em></li>)}</ol> : null}{ft ? <Rounds run={run} /> : <RunPicture run={run} />}</div>
+      <div className="show" style={{ '--ground': c.bg, '--ink': c.ink, '--pop': c.pop } as React.CSSProperties}><b>{m?.big ?? run.ending?.head ?? 'Done'}</b><span>{m?.unit ?? run.ending?.lead}</span>{run.ending?.board?.length ? <ol className="board">{run.ending.board.map((r) => <li key={r.name}><span>{r.place}</span><div className="who-won">{r.name}{r.note && <small>{r.note}</small>}</div><em>{r.big}</em></li>)}</ol> : null}{run.bleep ? <><Spare run={run} /><p>Time to spare at the beep, level by level</p></> : ft ? <Rounds run={run} /> : <RunPicture run={run} />}</div>
       {ft && <p><b>Fresh {s2(ft.fresh)}, tired {s2(ft.tired)}.</b></p>}
       {run.dropped && <p>A pod dropped out, so this one is not compared with the others.</p>}
       {m && !run.dropped && <><h3>{t.word === 'early' ? 'Getting started' : t.word === 'better' ? `${t.pct}% better` : t.word === 'worse' ? `${t.pct}% down` : 'Holding steady'}</h3>

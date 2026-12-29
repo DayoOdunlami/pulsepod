@@ -1,4 +1,6 @@
 import type { DrillConfig } from '../domain/drills';
+import { runsPerBeep } from '../domain/bleep';
+import { laneOf, measuredLane } from './room';
 import { isKnockout } from '../domain/sides';
 import { AGES } from '../domain/questions';
 
@@ -10,6 +12,12 @@ const nums = (...n: number[]): [number, string][] => n.map((x) => [x, String(x)]
 export function dials(d: DrillConfig, people: number, pods: number): Dial[] {
   const m = d.mode, out: Dial[] = [], add = <T,>(key: string, label: string, now: T, options: [T, string][], set: (v: T) => Partial<DrillConfig>, note?: string) => { out.push({ key, label, now, options, set: set as Dial['set'], note }); };
   const quiz = d.quiz ?? { kind: 'mix' as const };
+  if (m === 'bleep') {
+    const now = laneOf(d), found = d.wall ? null : measuredLane(), runs = runsPerBeep(now || 20, d.wall), all = [...new Set([...(found ? [found] : []), 4, 5, 6, 8, 10, 12, 15, 20, now].filter(Boolean))].sort((a, b) => a - b);
+    add('room', 'Your room', now, [[0, 'Just run'], ...all.map((n): [number, string] => [n, `${n} m${n === found ? ', measured' : ''}`])], (room) => ({ room }),
+      !now ? 'No measuring. Do a few easy runs, and the beeps start at your pace, then speed up every minute.' : now === 20 ? 'The full test, just as it is meant to be.' : now === 15 ? 'One run for each beep, at the same speeds as the full test. The level is an estimate.' : `${runs === 1 ? 'One run' : runs === 2 ? 'There and back' : `${runs} runs`} for each beep, at the same speeds as the full test. The level is an estimate.`);
+    if (pods !== 1) add('ends', 'Pods', !!d.wall, [[false, 'One each end'], [true, 'One and a wall']], (wall) => ({ wall }), d.wall ? 'Hit the pod, touch the wall, come back. Only the pod end is checked.' : pods > 2 ? 'To start, hit the pod at one end, then the one at the other. Any others fill up white as the level goes by.' : 'Hit the pod where you are, and it starts.');
+  }
   if (m === 'versus_2p') {
     if (people > 2 && people < 5) add('teams', 'Play as', !!d.teams, [[false, 'Solo'], [true, 'Teams']], (teams) => ({ teams }), d.teams ? 'Tap a player to move them across.' : 'Everyone chases their own colour.');
     add<'most' | 'first'>('win', 'Win by', d.win ?? 'most', [['most', 'Most hits'], ['first', 'First hit']], (win) => (win === 'first' ? { win, endCondition: 'hits', targetHits: 10 } : { win, endCondition: 'time' }), d.win === 'first' ? 'All the colours light together. First to hit theirs gets the point, and the rest go dark.' : 'Your colour is always lit somewhere. Hit it, and find the next.');

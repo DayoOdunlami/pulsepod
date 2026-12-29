@@ -1,5 +1,5 @@
 import { travelled, type Layout } from '../measure';
-import type { DrillMode, SessionRecord } from '../domain/drills';
+import type { DrillConfig, DrillMode, SessionRecord } from '../domain/drills';
 import { keep, settings } from './settings';
 
 // The room the pods are standing in now. Forgotten when the app closes, because by then they may have moved.
@@ -13,6 +13,13 @@ export function standIn(l: Layout | null) {
   const wide = Math.max(0.5, Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs));
   keep({ spots: { ...settings.spots, ...Object.fromEntries(l.pods.map((p): [string, [number, number]] => [p.id, [0.5 + ((p.x - mid(xs)) / wide) * 0.76, 0.5 + ((p.z - mid(zs)) / wide) * 0.76]])) } });
 }
+
+/** How long the bleep test's room is: what he chose for it, or the measured gap between the two pods furthest apart, or what he said last time. */
+export function measuredLane(): number | null {
+  const p = now?.pods ?? [], far = Math.max(0, ...p.flatMap((a) => p.map((b) => Math.hypot(a.x - b.x, a.z - b.z))));
+  return far >= 2.5 ? Math.round(far * 10) / 10 : null;
+}
+export const laneOf = (d: DrillConfig) => d.room ?? (d.wall ? null : measuredLane()) ?? settings.lane ?? 10;
 
 // Games where one person runs from light to light. In the others the distance would belong to nobody.
 const CHASES: DrillMode[] = ['speed_reflex', 'route', 'home_base', 'go_no_go', 'color_hunt', 'survival'];

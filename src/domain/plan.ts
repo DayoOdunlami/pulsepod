@@ -22,6 +22,7 @@ export function fit(p: Plan, find: (id: string) => DrillConfig | undefined, pods
 /** Roughly how long one go takes, in seconds. */
 export function lasts(d: DrillConfig): number {
   if (d.mode === 'survival' || d.mode === 'memory_sequence') return 45;
+  if (d.mode === 'bleep') return 420;
   if (d.mode === 'hot_potato') return d.rounds * 20;
   if (d.mode === 'tug_of_war') return 40;
   if (d.mode === 'quiz_pods') return d.targetHits * 7;
