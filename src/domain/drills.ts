@@ -20,7 +20,8 @@ export type DrillMode =
   | 'tug_of_war'
   | 'hot_cold_radar'
   | 'route'
-  | 'bleep';
+  | 'bleep'
+  | 'wavelight_bleep';
 
 export type TransitionMode = 'hit' | 'hit_or_timeout' | 'fixed_tempo';
 export type EndCondition = 'time' | 'hits';
@@ -246,6 +247,11 @@ export const MODE_LABELS: Record<DrillMode, { label: string; summary: string; wo
     summary: 'Every pod lights up at once. Clear the entire board as fast as you can.',
     world: 'play',
   },
+  wavelight_bleep: {
+    label: 'Wavelight Bleep',
+    summary: 'Track-style Wavelight pacer, Yo-Yo IR1, box loops, VO₂max, and multi-runner.',
+    world: 'train',
+  },
 };
 
 export const PRESET_DRILLS: DrillConfig[] = [
@@ -266,6 +272,12 @@ export const PRESET_DRILLS: DrillConfig[] = [
     minPods: 1, targetColors: ['green'], distractorColor: 'red', distractorChance: 0, player2Color: 'amber',
     simultaneousLights: 1, transition: 'hit', lightTimeoutMs: 3000, delayMinMs: 0, delayMaxMs: 0,
     endCondition: 'hits', durationSec: 0, targetHits: 1, rounds: 1, restSec: 10, soundEnabled: true, voiceEnabled: false,
+  },
+  {
+    id: 'preset-wavelight', name: 'Wavelight bleep', subtitle: 'Track pacer, Yo-Yo IR1, box loop & VO₂max', world: 'train', mode: 'wavelight_bleep', isCustom: false,
+    minPods: 1, targetColors: ['cyan', 'green'], distractorColor: 'red', distractorChance: 0, player2Color: 'amber',
+    simultaneousLights: 1, transition: 'hit', lightTimeoutMs: 9000, delayMinMs: 0, delayMaxMs: 0,
+    endCondition: 'hits', durationSec: 0, targetHits: 237, rounds: 1, restSec: 10, soundEnabled: true, voiceEnabled: true,
   },
   {
     id: 'preset-route', name: 'Your route', subtitle: 'Pods light in the order you set', mode: 'route', isCustom: false,

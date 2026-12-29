@@ -34,6 +34,7 @@ export function lesson(d: DrillConfig): Lesson {
       const pods: [number, number][] = [[45, 225], [45, 75], [150, 75], [150, 225], [255, 225], [255, 75]], own = (d.route ?? []).filter((n) => n <= 6), order = (own.length > 1 ? own : [1, 2, 3, 4, 5, 6]).slice(0, 7).map((n) => n - 1);
       return { pods, moments: [{ cap: 'The lights always come in your order.', hands: [from], ms: 1500 }, ...order.map((p, i): Moment => ({ ...(i === 2 ? { cap: 'So learn it, and race it.' } : {}), lit: { [p]: G }, hands: [p], hit: [p], ms: 650 })), { cap: 'Beat your best time.', ms: 1300, hands: [order.at(-1)!] }] };
     }
+    case 'wavelight_bleep':
     case 'bleep': { const one = d.use === 1, B = '#6f8bff', A: [number, number] = [40, 150], mid: [number, number][] = one ? [] : [[113, 150], [187, 150], [260, 150]], all = (...c: string[]) => Object.fromEntries((one ? c.slice(0, 1) : c).flatMap((x, i) => (x ? [[i, x]] : []))), by = (x: number): [number, number][] => [[x, 112]]; return { pods: [A, ...mid], moments: [
       { cap: one ? 'Green, and a beep, means go.' : 'All green, and a beep, means go.', word: 'Beep', lit: all(G, G, G, G), hands: by(45), ms: 1400 },
       { ...(one ? { cap: 'Run to the far end.' } : { cap: 'They turn blue as you should pass.' }), lit: all(G, B, G, G), hands: by(113), ms: 700 }, { lit: all(G, B, B, G), hands: by(187), ms: 700 }, { cap: 'Turn there. No need to tap.', lit: all(G, B, B, B), hands: by(262), ms: 1300 },

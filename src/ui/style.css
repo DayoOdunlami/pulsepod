@@ -327,3 +327,6 @@ li:not([data-in]) .person > span { opacity: .75; }
 .result footer:has(.line + .line) { flex-wrap: wrap; gap: 10px; }
 .result footer:has(.line + .line) .go { flex: 1 0 100%; }
 .result footer:has(.line + .line) .line { flex: 1; min-height: 52px; }
+.result { overflow-y: auto; }
+.result > * { flex-shrink: 0; }
+.result > .picture { flex-shrink: 1; min-height: 120px; }

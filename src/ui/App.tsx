@@ -32,6 +32,7 @@ import { howTheyPlay, inTeams, isKnockout, podsFor, sidesFor } from '../domain/s
 import { Dot, WhoList } from './Who';
 import { coloursFor, GUESTS, isGuest, tally, seated, toKeep } from '../domain/people';
 import { FoldAt, SettingsPage, PodsSheet, RulesSheet } from './Sheets';
+import { WavelightBleep } from '../bleep-lab/WavelightBleep';
 
 const runner = new DrillRunner(podManager), native = Capacitor.isNativePlatform();
 type Open = '' | 'pods' | 'rules' | 'tools' | 'search' | 'plans';
@@ -46,7 +47,7 @@ const huntRun = (d: DrillConfig, f: { pod: PodState; ms: number }[], who: Athlet
 };
 
 // Words people might use for a game that are not in its name.
-const HINTS: Record<string, string> = { speed_reflex: 'reaction speed quick fast sprint', fresh: 'hyrox fitness tired work endurance', bleep: 'beep test shuttle run fitness pacer multi stage endurance cardio hyrox level', route: 'order pattern agility course', home_base: 'footwork agility feet middle', go_no_go: 'green stop freeze focus', color_hunt: 'color listen focus', survival: 'lives endurance', all_out: 'sprint clear race', hot_cold_radar: 'hide seek find lost warmer', quiz_pods: 'age toddler general knowledge colours trivia animals times tables maths math spelling learn school sums', quiz_buzzer: 'trivia questions buzzer', hot_potato: 'bomb pass party', tug_of_war: 'pull line battle', versus_2p: 'versus battle race', memory_sequence: 'memory simon remember pattern' };
+const HINTS: Record<string, string> = { speed_reflex: 'reaction speed quick fast sprint', fresh: 'hyrox fitness tired work endurance', bleep: 'beep test shuttle run fitness pacer multi stage endurance cardio hyrox level', wavelight_bleep: 'wavelight beep bleep test yoyo yo-yo ir1 vo2max police 15m shuttle pacer loop hyrox', route: 'order pattern agility course', home_base: 'footwork agility feet middle', go_no_go: 'green stop freeze focus', color_hunt: 'color listen focus', survival: 'lives endurance', all_out: 'sprint clear race', hot_cold_radar: 'hide seek find lost warmer', quiz_pods: 'age toddler general knowledge colours trivia animals times tables maths math spelling learn school sums', quiz_buzzer: 'trivia questions buzzer', hot_potato: 'bomb pass party', tug_of_war: 'pull line battle', versus_2p: 'versus battle race', memory_sequence: 'memory simon remember pattern' };
 const guest = (id: string) => { const g = GUESTS.find((p) => p.id === id); return g && { ...g, age: settings.guestAge[id], colour: settings.guestColour[id] }; };
 const NIGHT = { '--bg': '#121633', '--on': '#ffffff', '--tint': '#c3caf2', '--deep': '#121633', '--pop': '#ffd91a' } as React.CSSProperties;
 
@@ -55,7 +56,7 @@ export function App() {
   const [pods, setPods] = useState(podManager.getPods()), [live, setLive] = useState(runner.getState());
   const [runs, setSessions] = useState(loadSessions), [people, setPeople] = useState(loadAthletes), [mine, setMine] = useState(loadCustomDrills);
   const [open, setOpen] = useState<Open>(''), [edits, setEdits] = useState<Record<string, DrillConfig>>({}), [onHit, setOnHit] = useState(false);
-  const [hunt, setHunt] = useState(false), [room, setRoom] = useState<'new' | Layout | null>(null), [how, setHow] = useState(false), [found, setFound] = useState<SessionRecord | null>(null), [err, setErr] = useState('');
+  const [hunt, setHunt] = useState(false), [wavelight, setWavelight] = useState(false), [room, setRoom] = useState<'new' | Layout | null>(null), [how, setHow] = useState(false), [found, setFound] = useState<SessionRecord | null>(null), [err, setErr] = useState('');
   const [link, setLink] = useState({ busy: '', note: '', good: '', short: false });
   const deck = useRef<HTMLDivElement>(null), saved = useRef(''), linking = useRef(false);
 
@@ -127,6 +128,7 @@ export function App() {
     if (podManager.getPods().length < need(d)) return setOpen('pods');
     if (!night && turns[0] && (turns[0].drillId !== variant(d).id || turns.length >= here.length)) setTurns([]);
     if (d.mode === 'hot_cold_radar') return setHunt(true);
+    if (d.mode === 'wavelight_bleep') return setWavelight(true);
     const v = variant(d), n = podManager.getPods().length;
     if (d.mode === 'bleep') { v.use = usingOf(d, n); v.room = laneOf(d); runner.laidOut = settings.laid ?? []; }
     if (d.quiz) v.quiz = { ...d.quiz, age: d.quiz.age ?? (d.quiz.together ? youngest(here) : athlete.age ?? 'kids') };
@@ -166,7 +168,7 @@ export function App() {
   };
   const show = (id: string, z = zone) => { setHow(false); setDial(''); setSpot((s) => { const n = { ...s, [z]: id }; keep({ at: n }); return n; }); };
   const visit = (t: Tab) => { setTab(t); setPoster(false); setWhy(''); setFold(''); setWho(''); keep({ tab: t }); setErr(''); setHow(false); setDial(''); if (t === 'Train' || t === 'Games') setZone(t); };
-  const unfold = (d: DrillConfig, reason = '') => { const z = coverFor(d).zone; if (z === 'Games' && !suits(coverFor(d), only)) setOnly(0); visit(z); show(d.id, z); setWhy(reason); setPoster(true); setOpen(''); };
+  const unfold = (d: DrillConfig, reason = '') => { if (d.mode === 'wavelight_bleep') { setOpen(''); setWavelight(true); return; } const z = coverFor(d).zone; if (z === 'Games' && !suits(coverFor(d), only)) setOnly(0); visit(z); show(d.id, z); setWhy(reason); setPoster(true); setOpen(''); };
   const pickOne = () => {
     const n = pods.length || (virtual ? 0 : settings.have), lately = sessions.slice(0, 2).map((x) => x.drillId.split('~')[0]), d = pickFor(inZone, coverFor, here.length, n, sessions, ids, poster ? [drill.id, ...lately] : lately);
     if (!d) return setOpen('pods');
@@ -185,11 +187,12 @@ export function App() {
   const done = found ?? (live.phase === 'finished' ? live.finishedSession : null);
   const leave = () => { stopParty(); void podManager.turnOffAll(); runner.dismissFinished(); setFound(null); setPoster(false); };
 
-  useEffect(() => { if (!native) return; const h = Shell.addListener('backButton', () => { if (room) return; if (open) setOpen(''); else if (hunt) setHunt(false); else if (done) leave(); else if (live.phase !== 'idle') void runner.stop(); else if (night) setNight(null); else if (tab !== zone) visit(zone); else if (poster) { setPoster(false); setWhy(''); } else void Shell.minimizeApp(); }); return () => { void h.then((x) => x.remove()); }; });
+  useEffect(() => { if (!native) return; const h = Shell.addListener('backButton', () => { if (room) return; if (open) setOpen(''); else if (wavelight) setWavelight(false); else if (hunt) setHunt(false); else if (done) leave(); else if (live.phase !== 'idle') void runner.stop(); else if (night) setNight(null); else if (tab !== zone) visit(zone); else if (poster) { setPoster(false); setWhy(''); } else void Shell.minimizeApp(); }); return () => { void h.then((x) => x.remove()); }; });
   const paint = (c: typeof cover) => ({ '--bg': c.bg, '--on': c.ink, '--tint': c.tint, '--deep': c.deep, '--pop': c.pop }) as React.CSSProperties, vars = paint(cover);
 
   if (room === 'new') return <main className="app"><MeasureRoom pods={pods} onCancel={() => { setRoom(null); setOpen('pods'); }} onDone={(l) => { if (!saveLayout(l)) setErr('This phone is full, so that room was not saved.'); standIn(l); setRoom(null); setOpen('pods'); }} /></main>;
   if (room) return <main className="app"><GuideRoom layout={room} pods={pods} onCancel={() => { setRoom(null); setOpen('pods'); }} onDone={() => { standIn(room); setRoom(null); }} /></main>;
+  if (wavelight) return <main className="app"><WavelightBleep pods={pods} here={here} virtual={virtual} sessions={sessions} onSaveSession={(s) => { const r = saveSession(s); setSessions(r.sessions); }} onClose={() => setWavelight(false)} onOpenPods={() => setOpen('pods')} />{open === 'pods' && <PodsSheet measure={setRoom} pods={pods} link={{ ...link, run: () => void connect(), stop: () => { enoughNow.current = true; } }} redraw={() => { setPods(podManager.getPods()); again(); }} close={() => setOpen('')} />}</main>;
   if (hunt) return <main className="app" style={vars}><Hunt glow={!!drill.glow} pods={pods} virtual={virtual} onStop={() => setHunt(false)} onDone={(f) => { setHunt(false); const s = huntRun(drill, f, here[0], virtual); setFound(s); record(s); }} /></main>;
   if (live.phase !== 'idle' && !done && live.drill) return <main className="app" style={paint(coverOf(live.drill))}><Play live={live} runner={runner} pods={pods} virtual={virtual} here={night ? (night.steps[night.at] && night.people.length > 1 && !['quiz_buzzer', 'hot_potato', 'tug_of_war', 'versus_2p'].includes(live.drill.mode) ? [night.people[night.turn]] : night.people) : TOGETHER.includes(live.drill.mode) || live.drill.quiz?.together || live.relay || !going ? seats(live.drill) : [going]} /></main>;
   if (night) return <main className="app" style={paint(night.steps[night.at] ? coverOf(night.steps[night.at]) : cover)}><SessionScreen key={`${night.at}.${night.turn}`} night={night} slots={pods.map((p) => p.slot)} end={() => setNight(null)} again={() => plan(night.plan)}
