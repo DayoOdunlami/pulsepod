@@ -27,6 +27,7 @@ test.each(chase)('%s keeps going when every lit pod drops out', async (m) => {
   expect(s.phase).toBe('running');
   expect(s.dropped).toEqual([first.slot]);
   expect(lit().length).toBeGreaterThan(0);
+  // Long enough to outlast a run of reds, which come up by chance.
   const before = s.hitCount;
   for (let i = 0; i < 12 && runner.getState().hitCount === before; i++) {
     const want = m === 'color_hunt' ? lit().find((p) => p.activeColorId === runner.getState().cuePromptColor) : m === 'go_no_go' ? lit().find((p) => p.activeColorId === 'green') : lit()[0];
