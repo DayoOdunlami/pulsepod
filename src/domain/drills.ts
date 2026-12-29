@@ -31,10 +31,10 @@ export interface DrillConfig {
   route?: number[];
   /** Bleep test: metres from end to end, or 0 to just run. Left out, it is whatever the room is known to be. */
   room?: number;
-  /** Bleep test: one pod, and turn at a wall or a line. */
-  wall?: boolean;
-  /** Bleep test: false keeps spare pods out of the middle, where they would pace him. */
-  line?: boolean;
+  /** Bleep test: how many pods are out. The first is his start, the last is where he turns, and any between are pacers. */
+  use?: number;
+  /** Bleep test: the far end is his to tap too. Nothing offers this now, because the tap costs time the real test doesn't. */
+  both?: boolean;
   /** Head to head: most hits when time runs out, or a point to whoever hits theirs first. */
   win?: 'most' | 'first';
   /** Head to head with three or four: two teams, not everyone alone. */

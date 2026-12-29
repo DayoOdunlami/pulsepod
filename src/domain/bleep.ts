@@ -31,7 +31,7 @@ export function at(p: Pace, n: number): { level: number; shuttle: number; of: nu
 export interface BleepResult {
   /** 0 when nobody said how long the room is. */
   room: number;
-  /** One pod and a wall, so only every other end is checked. */
+  /** Only his start is tapped, so only every other end is checked. */
   wall?: boolean;
   level: number; shuttle: number;
   /** Beeps beaten. */
@@ -41,7 +41,7 @@ export interface BleepResult {
   /** For each beep that was checked: how early he was, in ms. Less than nothing is late, null never got there. */
   spare: [beep: number, ms: number | null][];
 }
-export const official = (r: BleepResult) => r.room === 20 && !r.wall;
+export const official = (r: BleepResult) => r.room === 20;
 const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 export function bleepMark(r: BleepResult): { big: string; unit: string; v: number } {
   if (!r.room) return { big: clock(r.ms), unit: 'minutes kept up', v: Math.round(r.ms / 1000) };

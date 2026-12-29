@@ -11,9 +11,11 @@ const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const base = PRESET_DRILLS.find((d) => d.mode === 'bleep')!;
 async function game(pods: number, x: Partial<DrillConfig>, hits: number[]) {
   const manager = new PodManager(); manager.setVirtualPodCount(pods); const runner = new DrillRunner(manager);
-  await runner.start({ ...base, soundEnabled: false, ...x });
+  await runner.start({ ...base, soundEnabled: false, both: true, ...x });
   const id = (slot: number) => manager.getPods().find((p) => p.slot === slot)!.id;
-  for (const h of hits) { manager.simulateTap(id(h)); await wait(20); }
+  // Start, outwards, then home to begin. Two pods: the other one is the turn.
+  const lay = pods === 2 && hits.length === 1 ? [hits[0], 3 - hits[0]] : hits;
+  for (const h of lay.length > 1 ? [...lay, lay[0]] : lay) { manager.simulateTap(id(h)); await wait(20); }
   const s = () => runner.getState(), target = () => manager.getPods().find((p) => p.activeColorId === 'green' || p.activeColorId === 'amber');
   return { manager, runner, s, target, id };
 }
@@ -63,7 +65,7 @@ test('late once, then caught up, carries on', async () => {
   g.manager.simulateTap(g.id(2)); await wait(50); expect(g.target()!.slot).toBe(1); await wait(5000); g.manager.simulateTap(g.id(1)); await wait(3000); expect(g.s().phase).toBe('running'); expect(g.s().bleep!.late).toBe(0); expect(g.target()!.activeColorId).toBe('green'); await g.runner.stop();
 });
 test.each([20, 15, 10, 7, 5])('one pod and a wall, %i metres: it works, and a wobble never counts as a run', async (room) => {
-  const g = await game(1, { room, wall: true }, [1]); await wait(2700); let shook = 0, mine = 0; const per = runsPerBeep(room, true);
+  const g = await game(1, { room, both: false }, [1]); await wait(2700); let shook = 0, mine = 0; const per = runsPerBeep(room, true);
   const speed = 10.5, there = (2 * room / speed) * 3600; let last = performance.now();
   for (let t = 0; t < 40000 && g.s().phase === 'running'; t++) {
     const now = performance.now(), n = g.s().hitCount;
@@ -71,12 +73,6 @@ test.each([20, 15, 10, 7, 5])('one pod and a wall, %i metres: it works, and a wo
     await wait(50);
   }
   expect(shook).toBeGreaterThan(5); expect(g.s().finishedSession!.bleep!.level).toBeGreaterThanOrEqual(3); expect(g.s().finishedSession!.bleep!.level).toBeLessThanOrEqual(8);
-});
-test('four pods: hit one end then the other, and the spare two show the level filling up', async () => {
-  const g = await game(4, { room: 10, line: false }, [3]); expect(g.s().bleep!.step).toBe('second'); expect(g.s().phase).toBe('armed'); g.manager.simulateTap(g.id(1)); await wait(2750);
-  expect(g.target()!.slot).toBe(3); const most: number[] = []; let n = 0;
-  while (g.s().phase === 'running' && n++ < 1600) { const p = g.target(); if (p) { expect([1, 3]).toContain(p.slot); await wait(1200); if (g.target()) g.manager.simulateTap(g.target()!.id); } most.push(g.manager.getPods().filter((x) => x.activeColorId === 'white').length); await wait(50); if (g.s().bleep!.level > 2) break; }
-  expect(Math.max(...most)).toBe(2); await g.runner.stop();
 });
 test('just run: learns his pace, then beeps from there, and says how long he lasted', async () => {
   const g = await game(2, { room: 0 }, [1]); await wait(2700); expect(g.s().bleep!.step).toBe('learn');
@@ -96,16 +92,27 @@ test('one beep each time, three for a new level, and a long one when it is over'
   const g = await game(2, { room: 10 }, [1]); await run(g, () => 3500); audioCues.bleep = was;
   expect(heard.slice(0, 8)).toEqual(['beep', 'beep', 'beep', 'beep', 'beep', 'beep', 'beep', 'level']); expect(heard.at(-1)).toBe('over'); expect(heard.filter((k) => k === 'over').length).toBe(1);
 });
-test('pacers: hit in the order they stand, and each lights when he should be passing it, out and back', async () => {
-  const g = await game(4, { room: 10 }, [2, 4, 1]); expect(g.s().phase).toBe('armed'); expect(g.s().bleep!.left).toBe(1); g.manager.simulateTap(g.id(3)); await wait(10);
-  expect(g.s().bleep!.marks.map((x) => +x.toFixed(2))).toEqual([0.33, 0.67]); while (g.s().phase !== 'running') await wait(10);
-  const t0 = performance.now(), seen: [number, number][] = []; let was = 0;
-  while (performance.now() - t0 < 8400) { const w = g.manager.getPods().find((p) => p.activeColorId === 'white')?.slot ?? 0; if (w && w !== was) seen.push([w, Math.round((performance.now() - t0) / 100) / 10]); was = w; expect(g.target()?.slot ?? 2).toBe(2); await wait(20); }
-  // One run is 4.24 seconds: out past 1 then 4, back past 4 then 1. The far end, pod 2, stays lit until it is hit.
-  expect(seen.map((x) => x[0])).toEqual([1, 4, 4, 1]); [1.41, 2.82, 5.65, 7.06].forEach((at, i) => expect(Math.abs(seen[i][1] - at)).toBeLessThan(0.15));
-  const hits = g.s().hitCount; g.manager.simulateTap(g.id(1)); expect(g.s().hitCount).toBe(hits); await g.runner.stop();
+test('start, outwards, home: each marker lights as he should be passing it, and none of them needs a tap', async () => {
+  const manager = new PodManager(); manager.setVirtualPodCount(4); const runner = new DrillRunner(manager), id = (n: number) => manager.getPods().find((p) => p.slot === n)!.id, s = () => runner.getState(), lit = (c: string) => manager.getPods().filter((p) => p.activeColorId === c).map((p) => p.slot);
+  await runner.start({ ...base, soundEnabled: false, room: 10 }); expect(s().bleep).toMatchObject({ step: 'first', left: 4 }); expect(lit('white').length).toBe(4);
+  manager.simulateTap(id(3)); manager.simulateTap(id(3)); expect(s().bleep).toMatchObject({ step: 'next', left: 3 }); manager.simulateTap(id(1)); manager.simulateTap(id(4)); expect(s().bleep!.left).toBe(1); manager.simulateTap(id(2)); await wait(20);
+  expect(s().bleep!.step).toBe('home'); expect(lit('green')).toEqual([3]); expect(lit('white')).toEqual([]); manager.simulateTap(id(2)); expect(s().phase).toBe('armed'); manager.simulateTap(id(3)); expect(s().phase).toBe('countdown');
+  while (s().phase !== 'running') await wait(10); expect(s().bleep!.marks.map((x) => +x.toFixed(2))).toEqual([0.33, 0.67]);
+  const t0 = performance.now(), seen: [number, number][] = []; let was = 0, far = 0;
+  while (performance.now() - t0 < 8300) { const w = lit('white')[0] ?? 0; if (w && w !== was) seen.push([w, Math.round((performance.now() - t0) / 100) / 10]); was = w; for (const g of lit('green')) expect(g).toBe(3); far = Math.max(far, s().bleep!.pacer ?? 0); await wait(20); }
+  expect(far).toBeGreaterThan(0.97); expect(seen.map((x) => x[0])).toEqual([1, 4, 2, 4, 1]); [1.41, 2.82, 4.24, 5.65, 7.06].forEach((at, i) => expect(Math.abs(seen[i][1] - at)).toBeLessThan(0.15));
+  manager.simulateTap(id(2)); expect(s().hitCount).toBe(0); manager.simulateTap(id(3)); expect(s().hitCount).toBe(1); await wait(600); expect(s().bleep).toMatchObject({ late: 0, shuttle: 2 }); await runner.stop();
+  // Going again remembers where they stand, until he says they have moved or puts out a different number.
+  await runner.start({ ...base, soundEnabled: false, room: 10 }); expect(s().bleep!.step).toBe('home'); expect(lit('green')).toEqual([3]); runner.layOut(); expect(s().bleep!.step).toBe('first'); await runner.stop();
+  await runner.start({ ...base, soundEnabled: false, room: 10, use: 2 }); manager.simulateTap(id(1)); manager.simulateTap(id(4)); await wait(20); expect(s().bleep!.step).toBe('home'); await runner.stop();
+  await runner.start({ ...base, soundEnabled: false, room: 10, use: 1 }); manager.simulateTap(id(2)); expect(s().phase).toBe('countdown'); await runner.stop();
 });
-test('the pacer on the phone goes out and back once a beep, and some pods can be left out of the line', async () => {
-  const g = await game(4, { room: 10 }, [1, 2, 3]); g.runner.lineUp(); while (g.s().phase !== 'running') await wait(10); expect(g.s().bleep!.marks).toEqual([0.5]); expect(g.target()!.slot).toBe(1);
-  await wait(2118); expect(g.s().bleep!.pacer!).toBeCloseTo(0.5, 1); await wait(2118); expect(g.s().bleep!.pacer!).toBeGreaterThan(0.95); await wait(2118); expect(g.s().bleep!.pacer!).toBeCloseTo(0.5, 1); await g.runner.stop();
+test('laying out: a marker dropping is skipped, and his own pod dropping starts again', async () => {
+  const manager = new PodManager(); manager.setVirtualPodCount(4); const runner = new DrillRunner(manager), id = (n: number) => manager.getPods().find((p) => p.slot === n)!.id, step = () => runner.getState().bleep!.step;
+  await runner.start({ ...base, soundEnabled: false, room: 10 }); for (const n of [1, 2, 3]) manager.simulateTap(id(n)); expect(step()).toBe('next'); await manager.disconnectPod(id(4)); await wait(50); expect(step()).toBe('home');
+  await manager.disconnectPod(id(1)); await wait(50); expect(step()).toBe('first'); await runner.stop();
+});
+test('two pods: the marker dropping mid run changes nothing', async () => {
+  const g = await game(2, { room: 10, both: false }, [1]); while (g.s().phase !== 'running') await wait(10); await g.manager.disconnectPod(g.id(2)); await wait(6000); expect(g.target()!.slot).toBe(1); g.manager.simulateTap(g.id(1)); await wait(3000);
+  expect(g.s().phase).toBe('running'); expect(g.s().bleep!.late).toBe(0); await g.runner.stop(true); expect(g.s().finishedSession!.bleep).toMatchObject({ made: 1, wall: true });
 });

@@ -34,11 +34,12 @@ export function lesson(d: DrillConfig): Lesson {
       const pods: [number, number][] = [[45, 225], [45, 75], [150, 75], [150, 225], [255, 225], [255, 75]], own = (d.route ?? []).filter((n) => n <= 6), order = (own.length > 1 ? own : [1, 2, 3, 4, 5, 6]).slice(0, 7).map((n) => n - 1);
       return { pods, moments: [{ cap: 'The lights always come in your order.', hands: [from], ms: 1500 }, ...order.map((p, i): Moment => ({ ...(i === 2 ? { cap: 'So learn it, and race it.' } : {}), lit: { [p]: G }, hands: [p], hit: [p], ms: 650 })), { cap: 'Beat your best time.', ms: 1300, hands: [order.at(-1)!] }] };
     }
-    case 'bleep': { const A: [number, number] = [45, 150], B: [number, number] = [255, 150]; return { pods: d.wall ? [A] : [A, B], moments: [
-      { cap: 'Hit the pod where you are to start.', lit: { 0: W }, hands: [0], hit: [0], ms: 1500 }, d.wall ? { cap: 'On the beep, run to the wall.', hands: [B], word: 'Beep', ms: 1500 } : { cap: 'On the beep, run to the other end.', lit: { 1: G }, hands: [B], word: 'Beep', ms: 1500 },
-      d.wall ? { cap: 'Back to the pod before the next beep.', lit: { 0: G }, hands: [0], hit: [0], ms: 1200 } : { cap: 'Hit it before the next beep.', lit: { 1: G }, hands: [1], hit: [1], ms: 1200 },
-      { cap: 'In a short room, go there and back.', lit: { 0: G }, hands: [0], hit: [0], ms: 1500 }, { cap: 'Early? Rest until the beep.', hands: [0], ms: 1500 }, { cap: 'About every minute it gets quicker.', word: 'Level 2', hands: [[150, 150]], ms: 1500 },
-      { cap: 'Amber is late. Late twice running ends it.', lit: { [d.wall ? 0 : 1]: AMB }, hands: [[150, 150]], word: 'Late', ms: 2100 }] }; }
+    case 'bleep': { const A: [number, number] = [40, 150], far: [number, number] = [262, 118], mid: [number, number][] = d.use === 1 ? [] : [[113, 150], [187, 150], [260, 150]]; return { pods: [A, ...mid], moments: [
+      { cap: 'Hit the pod where you start.', lit: { 0: W }, hands: [0], hit: [0], ms: 1200 }, { cap: 'On the beep, run to the far end.', word: 'Beep', hands: [[75, 118]], ms: 1000 },
+      ...(d.use === 1 ? [{ hands: [[150, 118]] as [number, number][], ms: 700 }] : [{ cap: 'The lights show where you should be.', lit: { 1: W }, hands: [[118, 118]] as [number, number][], ms: 900 }, { lit: { 2: W }, hands: [[192, 118]] as [number, number][], ms: 900 }]),
+      d.both ? { cap: 'Tap the far pod, and turn.', lit: { 3: G }, hands: [3], hit: [3], ms: 1300 } : { cap: 'Turn there. No need to tap.', ...(d.use === 1 ? {} : { lit: { 3: W } }), hands: [far], ms: 1300 },
+      { cap: 'Tap your own pod when you get home.', lit: { 0: G }, hands: [0], hit: [0], ms: 1200 }, { cap: 'Early? Rest until the beep.', hands: [0], ms: 1200 }, { cap: 'About every minute it gets quicker.', word: 'Level 2', hands: [[118, 118]], ms: 1300 },
+      { cap: 'Amber is late. Late twice running ends it.', lit: { 0: AMB }, hands: [[150, 118]], word: 'Late', ms: 1700 }] }; }
     case 'home_base': return { pods: [[150, 150], [50, 60], [250, 60], [255, 235], [45, 235]], moments: [
       { cap: 'Start in the middle.', lit: { 0: C }, hands: [from] }, { lit: { 0: C }, hands: [0], hit: [0], ms: 700 }, { cap: 'Out to a light.', lit: { 2: A }, hands: [0], ms: 700 }, { lit: { 2: A }, hands: [2], hit: [2], ms: 700 },
       { cap: 'Back to the middle, every time.', lit: { 0: C }, hands: [2], ms: 700 }, { lit: { 0: C }, hands: [0], hit: [0], ms: 700 }, { lit: { 4: A }, hands: [0], ms: 500 }, { lit: { 4: A }, hands: [4], hit: [4], ms: 700 }, { lit: { 0: C }, hands: [0], hit: [0], ms: 1000 }] };

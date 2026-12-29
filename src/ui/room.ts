@@ -19,7 +19,10 @@ export function measuredLane(): number | null {
   const p = now?.pods ?? [], far = Math.max(0, ...p.flatMap((a) => p.map((b) => Math.hypot(a.x - b.x, a.z - b.z))));
   return far >= 2.5 ? Math.round(far * 10) / 10 : null;
 }
-export const laneOf = (d: DrillConfig) => d.room ?? (d.wall ? null : measuredLane()) ?? settings.lane ?? 10;
+export const laneOf = (d: DrillConfig) => d.room ?? (d.use === 1 ? null : measuredLane()) ?? settings.lane ?? 10;
+
+/** How many pods he puts out for a bleep test: this time, or as he had it last, or all of them. */
+export const usingOf = (d: DrillConfig, pods: number) => { const all = pods || settings.have || 4; return Math.max(1, Math.min(d.use ?? settings.using ?? all, all)); };
 
 // Games where one person runs from light to light. In the others the distance would belong to nobody.
 const CHASES: DrillMode[] = ['speed_reflex', 'route', 'home_base', 'go_no_go', 'color_hunt', 'survival'];

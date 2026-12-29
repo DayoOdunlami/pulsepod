@@ -1,6 +1,7 @@
 import type { DrillConfig } from '../domain/drills';
 import { runsPerBeep } from '../domain/bleep';
-import { laneOf, measuredLane } from './room';
+import { laneOf, measuredLane, usingOf } from './room';
+import { settings } from './settings';
 import { isKnockout } from '../domain/sides';
 import { AGES } from '../domain/questions';
 
@@ -13,12 +14,11 @@ export function dials(d: DrillConfig, people: number, pods: number): Dial[] {
   const m = d.mode, out: Dial[] = [], add = <T,>(key: string, label: string, now: T, options: [T, string][], set: (v: T) => Partial<DrillConfig>, note?: string) => { out.push({ key, label, now, options, set: set as Dial['set'], note }); };
   const quiz = d.quiz ?? { kind: 'mix' as const };
   if (m === 'bleep') {
-    const now = laneOf(d), found = d.wall ? null : measuredLane(), runs = runsPerBeep(now || 20, d.wall), all = [...new Set([...(found ? [found] : []), 4, 5, 6, 8, 10, 12, 15, 20, now].filter(Boolean))].sort((a, b) => a - b);
+    const now = laneOf(d), using = usingOf(d, pods), found = using === 1 ? null : measuredLane(), runs = runsPerBeep(now || 20, !d.both), all = [...new Set([...(found ? [found] : []), 4, 5, 6, 8, 10, 12, 15, 20, now].filter(Boolean))].sort((a, b) => a - b);
     add('room', 'Your room', now, [[0, 'Just run'], ...all.map((n): [number, string] => [n, `${n} m${n === found ? ', measured' : ''}`])], (room) => ({ room }),
-      !now ? 'No measuring. Do a few easy runs, and the beeps start at your pace, then speed up every minute.' : now === 20 ? 'The full test, just as it is meant to be.' : now === 15 ? 'One run for each beep, at the same speeds as the full test. The level is an estimate.' : `${runs === 1 ? 'One run' : runs === 2 ? 'There and back' : `${runs} runs`} for each beep, at the same speeds as the full test. The level is an estimate.`);
-    const how = d.wall ? 'wall' : pods > 2 && d.line !== false ? 'line' : 'ends';
-    if (pods !== 1) add<'line' | 'ends' | 'wall'>('ends', 'Pods', how, [...(pods > 2 ? [['line', 'With pacers']] as ['line', string][] : []), ['ends', 'One each end'], ['wall', 'One and a wall']], (x) => ({ wall: x === 'wall', line: x === 'line' ? undefined : x === 'ends' ? false : d.line }),
-      how === 'wall' ? 'Hit the pod, touch the wall, come back. Only the pod end is checked.' : how === 'line' ? 'Stand the pods in a line, evenly spaced. To start, hit each one as you walk to your end. The middle ones light as you should be passing them, so run past, no need to hit them.' : pods > 2 ? 'To start, hit the pod at one end, then the one at the other. Any others fill up white as the level goes by.' : 'Hit the pod where you are, and it starts.');
+      !now ? 'No measuring. Do a few easy runs, and the beeps start at your pace, then speed up every minute.' : now === 20 ? 'The full test, just as it is meant to be: one run for each beep.' : now === 15 ? 'One run for each beep, at the same speeds as the full test. The level is an estimate.' : `${runs === 1 ? 'One run' : runs === 2 ? 'There and back' : `${runs} runs`} for each beep, at the same speeds as the full test. The level is an estimate.`);
+    if (pods !== 1) add('use', 'Pods out', using, nums(...Array.from({ length: pods || settings.have || 4 }, (_, i) => i + 1)), (use) => ({ use }),
+      `${using === 1 ? 'One pod at your start. Mark the turn yourself, with a cone, a line or a wall.' : using === 2 ? 'One at your start, and one where you turn.' : `One at your start, one where you turn, and ${using - 2 === 1 ? 'one halfway' : `${using - 2} evenly spaced`} between to pace you.`} Only your start needs a tap.`);
   }
   if (m === 'versus_2p') {
     if (people > 2 && people < 5) add('teams', 'Play as', !!d.teams, [[false, 'Solo'], [true, 'Teams']], (teams) => ({ teams }), d.teams ? 'Tap a player to move them across.' : 'Everyone chases their own colour.');

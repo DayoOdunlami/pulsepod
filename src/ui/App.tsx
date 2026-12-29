@@ -14,7 +14,7 @@ import { Rounds, RunPicture, Spare } from './RunPicture';
 import { activeSkin, keep, lightingOf, say, settings } from './settings';
 import { GuideRoom, MeasureRoom, type Layout } from '../measure';
 import { saveLayout } from '../storage/store';
-import { howFar, standIn, laneOf } from './room';
+import { howFar, standIn, laneOf, usingOf } from './room';
 import { keepInStep, watch } from '../sync/sync';
 import { check, type Update } from './updates';
 import { HistoryPage } from './History';
@@ -37,7 +37,7 @@ const runner = new DrillRunner(podManager), native = Capacitor.isNativePlatform(
 type Open = '' | 'pods' | 'rules' | 'tools' | 'search' | 'plans';
 /** A room measured twice is never quite the same number, so runs in it are kept together to the nearest half metre. */
 const laneKey = (m: number) => Math.round(m * 2) / 2;
-const variant = (d: DrillConfig) => ({ ...d, id: `${d.id}~${d.endCondition === 'time' ? d.durationSec : d.targetHits}x${d.rounds}x${d.simultaneousLights}x${d.lightTimeoutMs}${d.work ? `w${d.restSec}` : ''}${d.route?.length ? `r${d.route.join('.')}` : ''}${d.win === 'first' ? 'F' : ''}${d.teams ? 'M' : ''}${d.mode === 'bleep' ? `L${laneKey(laneOf(d))}${d.wall ? 'W' : ''}` : ''}${d.quiz ? `q${quizKey(d.quiz)}` : ''}` });
+const variant = (d: DrillConfig) => ({ ...d, id: `${d.id}~${d.endCondition === 'time' ? d.durationSec : d.targetHits}x${d.rounds}x${d.simultaneousLights}x${d.lightTimeoutMs}${d.work ? `w${d.restSec}` : ''}${d.route?.length ? `r${d.route.join('.')}` : ''}${d.win === 'first' ? 'F' : ''}${d.teams ? 'M' : ''}${d.mode === 'bleep' ? `L${laneKey(laneOf(d))}${d.both ? '' : 'W'}` : ''}${d.quiz ? `q${quizKey(d.quiz)}` : ''}` });
 
 const huntRun = (d: DrillConfig, f: { pod: PodState; ms: number }[], who: AthleteProfile, virtual: boolean): SessionRecord => {
   const now = Date.now(), total = f.reduce((a, x) => a + x.ms, 0);
@@ -126,7 +126,7 @@ export function App() {
     if (!night && turns[0] && (turns[0].drillId !== variant(d).id || turns.length >= here.length)) setTurns([]);
     if (d.mode === 'hot_cold_radar') return setHunt(true);
     const v = variant(d), n = podManager.getPods().length;
-    if (d.mode === 'bleep') { v.wall = !!d.wall || n < 2; v.room = laneOf(d); if (v.wall !== !!d.wall) v.id = variant({ ...d, wall: v.wall, room: v.room }).id; }
+    if (d.mode === 'bleep') { v.use = usingOf(d, n); v.room = laneOf(d); }
     if (d.quiz) v.quiz = { ...d.quiz, age: d.quiz.age ?? (d.quiz.together ? youngest(here) : athlete.age ?? 'kids') };
     if (d.mode === 'route' && !d.route?.length) v.targetHits = Math.max(1, Math.round(d.targetHits / n)) * n;
     // A session scores each person's own go, so there Copycat is never passed round.
@@ -218,7 +218,7 @@ export function App() {
   // How these people play this game, said in the game's own words under its name.
   const takes = here.length > playing.length ? `The first ${playing.length} play` : howTheyPlay(drill, playing);
   const whoRow = (inGame?: typeof playing, sides: typeof team = null) => <WhoList key={inGame ? drill.id : 'plans'} all={people} here={here} playing={inGame} setHere={setHere} setAll={setPeople} redraw={again} sides={sides} />;
-  const change = (d: DrillConfig) => { if (d.mode === 'bleep' && d.room != null) keep({ lane: d.room }); setEdits((e) => ({ ...e, [d.id]: d })); }, normal = (id: string) => setEdits((e) => { const n = { ...e }; delete n[id]; return n; });
+  const change = (d: DrillConfig) => { if (d.mode === 'bleep') { if (d.room != null) keep({ lane: d.room }); if (d.use) keep({ using: d.use }); } setEdits((e) => ({ ...e, [d.id]: d })); }, normal = (id: string) => setEdits((e) => { const n = { ...e }; delete n[id]; return n; });
   const asMade = (d: DrillConfig) => mine.find((x) => x.id === d.id) ?? PRESET_DRILLS.find((x) => x.id === d.id);
   const shut = () => { setOpen(''); setFold(''); };
   return (

@@ -21,8 +21,13 @@ const dark = (c: PodColorId) => c === 'amber' || c === 'white' || c === 'yellow'
 
 export const whose = (here: AthleteProfile[], slots: number[]) => guards(here.map((p) => p.name), slots).filter(([, s]) => s.length).map(([n, s]) => `${n} has ${s.length > 2 ? `${s.slice(0, -1).join(', ')} and ${s.at(-1)}` : s.join(' and ')}`).join('. ');
 
-/** Spare pods are standing in the middle as pacers, so all of them get hit once to say what order they are in. */
-const lined = (l: LiveSessionState) => l.drill?.mode === 'bleep' && !l.drill.wall && l.drill.line !== false && l.roster.length > 2;
+/** Laying the pods out for a bleep test: start, then outwards, then home again. */
+const layOut = (l: LiveSessionState, name: string): { big: string; under: string; say: string } | null => {
+  const b = l.bleep; if (!b || l.phase !== 'armed') return null;
+  if (b.step === 'first') return { big: 'Your start', under: 'Tap the pod where you start', say: `${name}, tap your start pod` };
+  if (b.step === 'next') return b.left > 1 ? { big: 'Next pod', under: 'Tap the next one along', say: 'Now the next one along' } : { big: 'Far end', under: 'Tap the pod where you turn round', say: 'Now the pod where you turn' };
+  return { big: 'Go home', under: 'Tap your start pod when you are ready', say: `${name}, tap your start pod when you are ready` };
+};
 
 // The caller. Speaks only at moments worth hearing, so nobody has to look at the phone.
 export function useCaller(live: LiveSessionState, names: string[]) {
@@ -31,9 +36,9 @@ export function useCaller(live: LiveSessionState, names: string[]) {
     const a = was.current, d = live.drill; was.current = live;
     if (!d) { told.current = ''; return; }
     const once = (k: string, t: string) => { if (told.current !== k) { told.current = k; say(t); } };
-    if (live.phase === 'armed' && a.phase !== 'armed') say(d.mode === 'bleep' ? (lined(live) ? `${names[0]}, hit each pod as you walk to your start` : `${names[0]}, hit the pod where you want to start`) : `${names[0]}, hit any light to start`);
+    if (live.phase === 'armed' && a.phase !== 'armed') say(layOut(live, names[0])?.say ?? `${names[0]}, hit any light to start`);
     const t = live.bleep, u = a.bleep;
-    if (t && u && live.phase === 'armed' && t.step === 'second' && u.step === 'first' && !lined(live)) say('Now the one at the other end. That is where you start');
+    if (t && u && live.phase === 'armed' && a.phase === 'armed' && (t.step !== u.step || (t.step === 'next' && t.left !== u.left))) say(layOut(live, names[0])!.say);
     if (t && u && live.phase === 'running') {
       if (t.step === 'learn' && u.step !== 'learn') say('Run easy. I am learning your pace');
       else if (live.cuePrompt === 'BEEPS NEXT' && a.cuePrompt !== 'BEEPS NEXT') say('Got it. Now beat the beep');
@@ -77,7 +82,7 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
 
   let big = String(live.hitCount), under = '';
   if (live.phase === 'countdown') { big = String(live.countdownValue); under = m === 'hot_potato' && here.length > 1 ? whose(here, live.roster.map((r) => r.slot)) : duel ? sides.map((x) => `${x.name} is ${COLOUR[x.colour].toLowerCase()}`).filter((t) => !/team is/.test(t)).join('. ') || sides.map((x) => `${x.name}: ${x.seats.map((i) => here[i]?.name).join(' and ')}`).join('. ') : c.line; }
-  else if (live.phase === 'armed' && live.bleep) { big = lined(live) ? (live.bleep.left ? `${live.bleep.left} to go` : 'Line up') : live.bleep.step === 'second' ? 'Far end' : 'Hit a pod'; under = lined(live) ? 'Hit each pod as you walk to your start' : live.bleep.step === 'second' ? 'Now hit the pod at the other end. You start from there' : d.wall || live.roster.length < 3 ? 'The one where you are standing' : 'The pod at one end of your room'; if (settings.mute || !settings.sound) under = `${under}. Sound is off, so there will be no beeps`; }
+  else if (live.phase === 'armed' && live.bleep) { ({ big, under } = layOut(live, here[0].name)!); if (settings.mute || !settings.sound) under = `${under}. Sound is off, so there will be no beeps`; }
   else if (live.phase === 'armed') { big = 'Hit'; under = 'any light to start'; }
   else if (live.phase === 'resting') { big = String(live.restRemainingSec); under = d.work ? `Work. Lights next, round ${live.currentRound + 1} of ${live.totalRounds}` : `Rest. Round ${live.currentRound + 1} of ${live.totalRounds} next`; }
   else if (m === 'color_hunt' && live.cuePromptColor) big = POD_COLORS[live.cuePromptColor].name;
@@ -103,11 +108,11 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
       <header><span>{duel ? '' : here.length > 1 && (['hot_potato', 'quiz_buzzer'].includes(m) || d.quiz?.together) ? c.name : turn ? 'Last one in wins' : here[0].name}</span>{m === 'survival' && run && <span className="lives" aria-label={`${live.survivalLives} lives left`}>{[1, 2, 3].map((n) => <i key={n} data-on={n <= live.survivalLives || undefined} />)}</span>}<SoundButton /></header>
       {(!duel || !run) && <div className="now" data-quiz={(m === 'quiz_pods' && run) || undefined}><strong data-long={big.length > 3 || undefined} data-wordy={big.length > 24 || undefined} style={big.length > 6 ? { fontSize: `min(${Math.floor(150 / big.length)}vw, 130px)` } : undefined}>{big}</strong><p>{under}</p></div>}
       {m === 'quiz_pods' && run && live.question && <ul className="answers">{live.question.options.map((o) => <li key={o.podId} data-out={o.out || undefined} data-right={(live.question!.done && o.right) || undefined} style={{ background: POD_VAR[o.colorId], color: dark(o.colorId) ? '#121633' : '#fff' }}>{o.text !== SAYS[o.colorId] && <span>{SAYS[o.colorId]}</span>}<b>{o.text}</b></li>)}</ul>}
-      {run && live.bleep?.pacer != null && <div className="lane" role="img" aria-label="Where you should be"><s />{live.bleep.marks.map((x) => <u key={x} style={{ left: `${x * 100}%` }} />)}<i style={{ left: `${live.bleep.pacer * 100}%` }} /><span>Start</span><span>Far end</span></div>}
+      {run && live.bleep?.pacer != null && <div className="lane" role="img" aria-label="Where you should be"><s />{live.bleep.marks.map((x) => <u key={x} style={{ left: `${x * 100}%` }} />)}<i style={{ left: `${live.bleep.pacer * 100}%` }} /><span>Start</span><span>Turn</span></div>}
       {(virtual || (live.boom && pods.some((p) => settings.spots[p.id]))) && <Floor pods={pods} line={m === 'tug_of_war'} />}
       {relay && run && <ul className="in">{relay.players.map((p, i) => <li key={p.name} data-out={!!p.out || undefined} aria-current={i === relay.turn || undefined}>{p.name}<small>{p.out ? 'Out' : p.misses ? `${p.misses} of ${d.misses ?? 1} misses` : p.best ? `${p.best} in a row` : 'In'}</small></li>)}</ul>}
       <footer>
-        {live.phase === 'armed' && lined(live) && live.roster.length - (live.bleep?.left ?? 9) > 2 && !!live.bleep?.left && <button className="line" onClick={() => runner.lineUp()}>That’s all of them</button>}
+        {live.phase === 'armed' && live.bleep?.step === 'home' && <button className="line" onClick={() => runner.layOut()}>Pods have moved</button>}
         {m === 'quiz_buzzer' && live.buzzerWinner && <><button className="go" onClick={() => runner.resetBuzzerRound(true)}>Right</button><button className="line" onClick={() => runner.resetBuzzerRound(false)}>Wrong</button></>}
         {m === 'quiz_pods' && run && <button className="line" disabled={live.question?.done} onClick={() => runner.skipQuestion()}>Skip</button>}
         <button className="line" onClick={() => void runner.stop(m === 'quiz_buzzer' || m === 'bleep')}>{m === 'quiz_buzzer' || (live.bleep?.step === 'go' && run) ? 'Finish' : 'Stop'}</button>

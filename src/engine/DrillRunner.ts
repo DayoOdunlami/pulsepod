@@ -87,8 +87,8 @@ export interface LiveBleep {
   /** Where he should be right now, from 0 at his start to 1 at the far end, and where the pacer pods stand. */
   pacer: number | null;
   marks: number[];
-  /** Before it starts: waiting for a second end, or learning his pace. */
-  step: 'first' | 'second' | 'learn' | 'go';
+  /** Before it starts: tap your start, tap the next one out, go home and tap to begin, or learning his pace. */
+  step: 'first' | 'next' | 'home' | 'learn' | 'go';
 }
 
 export interface LiveSessionState {
@@ -172,8 +172,10 @@ export class DrillRunner {
   private routeAt = 0;
   /** Bleep test. The pods at each end; where there is none he turns at a wall. Runs are numbered from one, and run n finishes at end n % 2. */
   private ends: (string | null)[] = [];
-  /** Every pod in the line, his start first. Until he is ready, the order he has hit them in. */
+  /** Every pod in the line, his start first. */
   private line: string[] = [];
+  /** Where the pods stood last time, so going again is one tap. */
+  private laidOut: string[] = [];
   private pace: Pace | null = null;
   private runsDone = 0;
   private beep = 0;
@@ -269,6 +271,7 @@ export class DrillRunner {
     this.survivalWindowMs = Math.max(450, drill.lightTimeoutMs);
     this.survivalLives = 3;
 
+    const out = Math.max(1, Math.min(drill.use ?? 99, pods.length)), known = out > 1 && this.laidOut.length === out && this.laidOut.every((id) => pods.some((p) => p.id === id));
     this.state = {
       ...this.emptyState(),
       phase: startMode === 'on_hit' ? 'armed' : 'countdown',
@@ -282,7 +285,7 @@ export class DrillRunner {
       survivalLives: this.survivalLives,
       survivalWindowMs: this.survivalWindowMs,
       roster: pods.map(({ id, slot, name }) => ({ id, slot, name })),
-      bleep: drill.mode === 'bleep' ? { level: 1, shuttle: 1, of: 1, gapMs: 0, late: 0, runs: 1, rest: false, left: 0, pacer: null, marks: [], step: 'first' } : null,
+      bleep: drill.mode === 'bleep' ? { level: 1, shuttle: 1, of: 1, gapMs: 0, late: 0, runs: 1, rest: false, left: 0, pacer: null, marks: [], step: known ? 'home' : 'first' } : null,
       relay: options.relay && this.players.length > 1 ? { turn: 0, handover: false, players: this.players.map((p) => ({ ...p, misses: 0, out: 0, missed: 0, best: 0 })) } : null,
       sides: options.sides ?? [drill.targetColors[0] ?? 'cyan', drill.player2Color].map((colour, i) => ({ name: `Player ${i + 1}`, colour, seats: [i] })),
     };
@@ -296,6 +299,10 @@ export class DrillRunner {
 
     if (startMode === 'on_hit') {
       audioCues.arm(drill.soundEnabled);
+      if (drill.mode === 'bleep') {
+        if (known) { this.line = [...this.laidOut]; return this.goHome(); }
+        return this.layOut();
+      }
       for (const pod of pods) {
         void this.manager.setColor(pod.id, POD_COLORS.white.rgb, 'white', true);
       }
@@ -372,8 +379,10 @@ export class DrillRunner {
       return;
     }
     if (drill.mode === 'bleep' && this.state.phase === 'armed') {
+      const home = this.line[0];
       this.line = this.line.filter((x) => x !== id);
-      if (this.inLine && this.line.length > 1 && this.line.length >= left) return this.lineUp();
+      if (home === id) return this.layOut();
+      if (this.line.length > 1 && this.line.length >= this.using) return this.goHome();
     }
     if (this.state.phase !== 'running') return this.emit();
 
@@ -736,42 +745,59 @@ export class DrillRunner {
 
   // ---------------- Bleep test ----------------
 
-  /** Pods to spare become pacers, standing in a line between the two ends, unless he would rather not. */
-  private get inLine(): boolean { const d = this.state.drill; return !!d && !d.wall && d.line !== false && this.state.roster.length > 2; }
+  /** How many pods are out: what he said, or as many as there are. */
+  private get using(): number { return Math.max(1, Math.min(this.state.drill?.use ?? 99, this.present.size)); }
 
-  /** One pod or two: hit the one where you are. More: hit them in order as you walk to your start, so nobody has to number them. */
+  /** His start first, then each pod further out. The last is where he turns. Then home again, and a tap to begin. */
   private pickEnd(id: string): void {
-    const drill = this.state.drill!, pods = this.manager.getPods().filter((p) => p.connected);
+    const drill = this.state.drill!, step = this.state.bleep!.step;
+    if (step === 'home') { if (id === this.line[0]) this.begin(); return; }
     if (this.line.includes(id)) return;
-    if (drill.wall || pods.length < 2) { this.ends = [id, null]; return this.lineUp(); }
-    if (pods.length === 2) { this.line = [pods.find((p) => p.id !== id)!.id, id]; return this.lineUp(); }
     this.line.push(id);
-    const left = (this.inLine ? pods.length : 2) - this.line.length;
-    if (left <= 0) return this.lineUp();
+    if (this.using === 1) return this.begin();
     audioCues.arm(drill.soundEnabled);
     void this.manager.setColor(id, POD_COLORS.green.rgb, 'green', false);
-    this.state.bleep = { ...this.state.bleep!, step: 'second', left };
+    const left = this.using - this.line.length;
+    if (left <= 0) return this.goHome();
+    this.state.bleep = { ...this.state.bleep!, step: 'next', left };
     this.emit();
   }
 
-  /** The last pod hit is where he starts. Also the button for when some pods are not in the line. */
-  lineUp(): void {
-    if (this.state.phase !== 'armed' || (!this.ends.length && this.line.length < 2)) return;
-    if (!this.ends.length) { this.line.reverse(); this.ends = [this.line[0], this.line.at(-1)!]; }
+  /** The line is known. Only his own pod is lit, and it waits for him. */
+  private goHome(): void {
+    this.laidOut = [...this.line];
+    for (const p of this.manager.getPods()) if (p.id === this.line[0]) void this.manager.setColor(p.id, POD_COLORS.green.rgb, 'green', true); else void this.manager.turnOff(p.id);
+    this.state.bleep = { ...this.state.bleep!, step: 'home', left: 0 };
+    this.emit();
+  }
+
+  /** The pods have moved, so ask for them again. */
+  layOut(): void {
+    if (this.state.phase !== 'armed' || !this.state.bleep) return;
+    this.line = []; this.laidOut = [];
+    for (const p of this.manager.getPods()) void this.manager.setColor(p.id, POD_COLORS.white.rgb, 'white', true);
+    this.state.bleep = { ...this.state.bleep, step: 'first', left: this.using };
+    this.emit();
+  }
+
+  private begin(): void {
+    const n = this.line.length;
+    this.ends = [this.line[0], this.state.drill!.both && n > 1 ? this.line[n - 1] : null];
     void this.manager.turnOffAll();
     this.sessionStartedAt = Date.now();
     this.state.phase = 'countdown';
-    this.state.bleep = { ...this.state.bleep!, marks: this.inLine ? this.line.slice(1, -1).map((_, i) => (i + 1) / (this.line.length - 1)) : [] };
+    this.state.bleep = { ...this.state.bleep!, marks: this.line.slice(1, -1).map((_, i) => (i + 1) / (n - 1)) };
     this.runCountdown(3, () => this.beginRound());
   }
 
-  /** Each pod in the middle lights at the moment he should be passing it, and stays lit until he should be at the next. */
+  /** Each marker lights at the moment he should be there, and stays lit until he should be at the next. The far one means turn. */
   private pacers(beep: number, from: number, runMs: number): void {
-    if (!this.inLine || this.line.length < 3) return;
+    if (this.line.length < 2) return;
     const p = this.pace!, gaps = this.line.length - 1;
     for (let r = 0; r < p.runs; r++) {
       const out = ((beep - 1) * p.runs + r) % 2 === 0;
-      for (let k = 1; k < gaps; k++) {
+      // At the far end the light belongs to him if he taps it, and to the pacer if he doesn't.
+      for (let k = 1; k < gaps + (out && !this.ends[1] ? 1 : 0); k++) {
         const id = this.line[out ? k : gaps - k], on = from + (r + k / gaps) * runMs - performance.now();
         this.schedule(() => { if (this.state.phase === 'running' && this.present.has(id)) void this.manager.setColor(id, POD_COLORS.white.rgb, 'white', false); }, Math.max(0, on));
         this.schedule(() => { if (this.present.has(id)) void this.manager.turnOff(id); }, Math.max(0, on) + Math.max(300, runMs / gaps - 40));
@@ -871,7 +897,6 @@ export class DrillRunner {
     this.state.bleep = { ...this.state.bleep!, ...now, gapMs: gap, step: 'go' };
     this.state.remainingMs = gap;
     audioCues.bleep(drill.soundEnabled, last && now.level > was ? 'level' : 'beep');
-    this.showProgress(now.shuttle, now.of);
     this.pacers(this.beep, due, gap / p.runs);
     this.lightEnd();
     if (last) this.schedule(() => this.judge(last), 300);
@@ -899,22 +924,12 @@ export class DrillRunner {
     for (const [id, cue] of this.activeCues) { cue.colorId = c; void this.manager.setColor(id, POD_COLORS[c].rgb, c, true); }
   }
 
-  /** Pods that are not at an end light up one by one as the level goes by. */
-  private showProgress(shuttle: number, of: number): void {
-    if (this.inLine) return;
-    const spare = this.manager.getPods().filter((p) => p.connected && !this.ends.includes(p.id)), on = Math.floor(((shuttle - 1) / of) * (spare.length + 1));
-    spare.forEach((p, i) => {
-      if (i < on && p.activeColorId !== 'white') void this.manager.setColor(p.id, POD_COLORS.white.rgb, 'white', false);
-      else if (i >= on && p.activeColorId) void this.manager.turnOff(p.id);
-    });
-  }
-
   private bleepResult(): { bleep?: BleepResult; covered?: SessionRecord['covered'] } {
     const d = this.state.drill, p = this.pace;
     if (d?.mode !== 'bleep') return {};
-    const pace = p ?? paceFor(d.room || 20, d.wall), made = this.lastMade, { level, shuttle } = at(pace, Math.max(1, made)), metres = made * pace.runs * (d.room ?? 0);
+    const pace = p ?? paceFor(d.room || 20, !this.ends[1]), made = this.lastMade, { level, shuttle } = at(pace, Math.max(1, made)), metres = made * pace.runs * (d.room ?? 0);
     return {
-      bleep: { room: d.room ?? 0, wall: d.wall, level, shuttle, made, ms: Math.round(this.lastMadeAt), pace, spare: this.spare.filter(([n]) => n <= made + 2) },
+      bleep: { room: d.room ?? 0, wall: !this.ends[1], level, shuttle, made, ms: Math.round(this.lastMadeAt), pace, spare: this.spare.filter(([n]) => n <= made + 2) },
       covered: metres ? { metres, perSecond: metres / (this.lastMadeAt / 1000) } : undefined,
     };
   }
