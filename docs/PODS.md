@@ -19,11 +19,20 @@ Checked 28 December 2026. **Seen** means on Dayo's own pod. **Published** means 
 - It reports hits while dark, but without a time.
 - It times one hit per lighting. Light it again before the next.
 
+## How hard the hit was
+
+**Byte 5 of a hit is strength.** Seen on pod 1, 29 December 2026, one person, twelve mixed hits: soft 8 to 56, hard 97 to 127. No overlap, and about 1 in 460 by luck.
+
+- It tops out at 127. Five of the six hard hits reached it, so it tells soft from hard but not hard from harder.
+- Only trust it from a lit pod. Dark pods send a different, sometimes negative, number.
+- It is a reading, not a setting. It can't make a pod notice a touch it misses, and it missed none.
+- Still to check: a second pod, a child's hit, and feet. Pods may not read alike, so compare a pod with itself.
+- Bytes 6 and 7 are not understood. Byte 6 moves in steps of about 14, and byte 7 was mostly higher on soft hits.
+
 ## Not known
 
 | Question | What we have | How to settle it |
 | --- | --- | --- |
-| Does it report how hard the hit was? | Three undocumented bytes. One full reading: 18, 28, 14 | Run the corrected Hit check |
 | Double tap | Dark pods report each hit, so probably | Measure the shortest gap it catches |
 | Long press | Unlikely. A held hand is not moving, and there is no release message | Hold for three seconds and watch the log |
 | Being picked up, or a stamp beside it | Not known | Try each and watch the log |

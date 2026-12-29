@@ -28,7 +28,8 @@ What the pods can and can't do is in `PODS.md`.
 | Hands free next round | Double hit pod 1 to go again, phone in a bag | Count accidental double hits in a week of runs |
 | Recorded voices | The family record the calls themselves | Record just "Go" and "Boom" |
 | Correct the room with a tape | Type one real distance and the whole room scales to it, the surest way to better accuracy | Tape two pods at 2 m and see how far off Lumo is |
-| Ignore light knocks, or score power | Only possible if the pods report force | Run Hit check on two real pods |
+| Soft or hard game | "Tickle it" or "Thump it". Right touch scores. The pods can tell (see PODS.md) | Play ten rounds with a child and see if the line between soft and hard holds |
+| Power score | Hard hits all reach the top reading, so a hardest hitter contest would be a tie. Better as "who can go gentlest" | Same test |
 | Distance finding by two phones | Place pods without the camera | Checked: pod Bluetooth signal is too rough. Leave it |
 
 ## Training to add
