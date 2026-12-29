@@ -27,7 +27,7 @@ button:active { transform:scale(.97) }
 .folds { margin-top:28px; border-top:2px solid #d9dcec } .fold > h3:first-of-type { display:none } .fresh { background:#e3f7ea; border-radius:8px; padding:14px 16px; margin-bottom:16px } .fresh h3 { margin-top:0 } .fresh .go { width:100%; margin-top:10px }
 .deck { flex:1; display:flex; overflow:auto hidden; scroll-snap-type:x mandatory; scrollbar-width:none; outline-offset:-4px } .deck::-webkit-scrollbar { display:none }
 article { overflow:hidden; flex:0 0 calc(100% - 26px); scroll-snap-align:start; display:flex; flex-direction:column; padding:14px 24px 16px; background:var(--ground); color:var(--ink) } .end { flex:0 0 26px }
-article h1 { font-size:clamp(64px,21vw,104px); line-height:.9; padding-bottom:8px } article p { font-size:19px; max-width:17em }
+article h1 { font-size:clamp(46px,15vw,72px); line-height:.9; padding-bottom:6px } article p { font-size:19px; max-width:17em }
 article svg { overflow:visible; flex:1; min-height:0; width:100%; margin:8px 0 } .foot { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; font-weight:700 }
 .toast { position:absolute; inset:auto 16px 170px; background:#fff; color:#a01515; padding:14px 18px; border-radius:6px; font-weight:700 }
 
@@ -57,7 +57,7 @@ article svg { overflow:visible; flex:1; min-height:0; width:100%; margin:8px 0 }
 .rows { list-style:none; padding:0; margin:14px 0 } .rows li { display:flex; align-items:center; gap:12px; border-bottom:2px solid #d9dcec; min-height:58px } .rows b { font:900 30px 'Big Shoulders Display'; width:24px } .rows span { flex:1 } small { display:block } .rows small { color:#086b3a; font-weight:700 }
 .wall, .grid { display:grid; grid-template-columns:1fr 1fr; gap:8px } .tile, .grid button { background:var(--ground); color:var(--ink); border-radius:6px; padding:12px; text-align:left; display:flex; flex-direction:column; justify-content:flex-end; min-height:120px } .tile b, .grid b { font:900 28px/1 'Big Shoulders Display'; display:block } .tile span, .grid span { font-size:14px } .grid svg { height:92px; align-self:flex-start } .grid [aria-current] { outline:4px solid var(--sun); outline-offset:-4px }
 details { margin-top:20px } summary { min-height:48px; font-weight:700; cursor:pointer } .bin { position:absolute; z-index:6; bottom:calc(8px + var(--foot)); left:16px; color:#a01515 }
-@media (max-height:680px) { article h1 { font-size:58px } article p { font-size:17px } .pod { width:56px; height:56px; margin:-28px } }
+@media (max-height:680px) { article h1 { font-size:46px } article p { font-size:17px } .pod { width:56px; height:56px; margin:-28px } }
 @media (min-width:600px) { .app { height:min(100dvh,900px); margin-block:max(0px,calc((100dvh - 900px)/2)); border-radius:20px } }
 @media (prefers-reduced-motion:reduce) { *, *::before { animation:none!important; transition:none!important } }
 
@@ -94,3 +94,15 @@ textarea { font:inherit; color:inherit; width:100%; border:2px solid #7a81a8; bo
 @media (max-height:680px) { [data-virtual]:has(.answers) .now p { display:none } }
 .dot { display:inline-block; width:14px; height:14px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1.5px var(--night); margin-right:8px; flex:none } .board .dot { width:20px; height:20px; margin:0 -4px 0 0 } .board small { font-weight:400; font-size:15px } .board .who-won { flex:1; padding:6px 0 } .board .who-won + em { text-align:right }
 .tally { font-weight:700; margin-top:10px }
+
+/* The game page: what it is set to, changed where you see it. */
+.tiles { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:8px } .tiles button { border:2px solid; border-radius:6px; padding:7px 10px 8px; text-align:left; min-height:58px; position:relative } .tiles small { font-size:13px; font-weight:400; white-space:nowrap; overflow:hidden; text-overflow:ellipsis } .tiles b { display:block; line-height:1.15 } .tiles [aria-expanded=true] { background:var(--ink); color:var(--ground) } .tiles b { white-space:nowrap; overflow:hidden; text-overflow:ellipsis } .tiles [data-changed] small::before { content:'● ' }
+.choose { flex:1; min-height:0; overflow:auto; padding:12px 0 } .choose h2 { font-size:34px; margin-bottom:10px } .choose>div { display:flex; flex-wrap:wrap; gap:8px } .choose button { border:2px solid; border-radius:6px; padding:0 16px; font-weight:700 } .choose [aria-pressed=true] { background:var(--ink); color:var(--ground); border-color:var(--ink)!important } article .choose p { font-size:17px; margin-top:12px }
+.foot { justify-content:flex-start; gap:18px } .foot .text { padding:0; min-height:44px } .foot .text:last-child:not(:first-child) { margin-left:auto }
+.goes { display:flex; gap:8px } .goes .go { flex:1; padding:0 10px } .goes .line { flex:0 0 92px; padding:0 8px; line-height:1.15 }
+.players>.edit { border-top:2px solid; padding:10px 0 4px; margin-bottom:6px; display:grid; gap:10px } .edit>div { display:flex; gap:8px; align-items:center } .edit form { flex:1; margin:0!important; display:flex } .edit input { width:100%; background:#fff; color:var(--night) } .edit>div>b { flex:1; font:900 30px 'Big Shoulders Display' } .edit select { flex:1; color:var(--night) } .edit>.swatches { display:grid; grid-template-columns:repeat(8,1fr); gap:6px } .players .swatches button { min-height:0; aspect-ratio:1; border-radius:50%; padding:0; border:3px solid transparent; box-shadow:0 0 0 1.5px #0005 } .players .swatches [aria-pressed=true] { border-color:#fff!important; box-shadow:0 0 0 3px var(--ink) }
+.players [aria-expanded=true] { outline:3px solid var(--ink); outline-offset:-7px; outline-color:var(--ground) }
+.halves[data-n="3"] b, .halves[data-n="4"] b { font-size:110px } .halves[data-n="4"] div { padding-top:26% } .halves[data-n="4"] div:nth-child(n+3) { padding-top:12% }
+.app:has(.start .edit) article>svg { visibility:hidden }
+.play:has(.halves) .quick { background:var(--night); color:#fff; border-radius:50%; margin:-8px -4px -8px auto }
+.foot .text { white-space:nowrap } @media (max-width:360px) { .foot { gap:12px; font-size:15px } }

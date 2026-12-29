@@ -1,26 +1,53 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AthleteProfile } from '../domain/drills';
 import { POD_COLORS, type PodColorId } from '../ble/protocol';
-import { coloursFor, GUESTS, isGuest, PLAYER_COLOURS } from '../domain/people';
+import { coloursFor, freeGuest, isGuest, PLAYER_COLOURS } from '../domain/people';
+import type { Side } from '../domain/sides';
 import { AGES, COLOUR, type Age } from '../domain/questions';
 import { addAthlete, renameAthlete, changeAthlete, unusedMe } from '../storage/store';
 import { keep, settings } from './settings';
-import { Sheet } from './Sheets';
 
 type People = { all: AthleteProfile[]; here: AthleteProfile[]; setHere: (ids: string[]) => void };
 export const Dot = ({ c }: { c: PodColorId }) => <i className="dot" style={{ background: POD_COLORS[c].hex }} />;
-/** Off or on. Somebody is always playing, so the last one stays. */
-const flip = (here: AthleteProfile[], id: string) => { const ids = here.map((p) => p.id); return ids.includes(id) ? (ids.length > 1 ? ids.filter((i) => i !== id) : ids) : [...ids, id]; };
-function Names({ list, here, setHere }: { list: AthleteProfile[]; here: AthleteProfile[]; setHere: People['setHere'] }) {
-  const cols = coloursFor(here);
-  return <>{list.map((p) => { const at = here.findIndex((h) => h.id === p.id); return <button key={p.id} aria-pressed={at >= 0} onClick={() => setHere(flip(here, p.id))}>{at >= 0 && here.length > 1 && <Dot c={cols[at]} />}{p.name}{at >= 0 && here.length > 1 && <small>{at + 1}</small>}</button>; })}</>;
+/** Giving someone a colour that is taken swaps the two, so nobody is left without. */
+function paint(here: AthleteProfile[], id: string, to: PodColorId): AthleteProfile[] | null {
+  const cols = coloursFor(here), me = here.findIndex((p) => p.id === id), other = cols.indexOf(to);
+  let out: AthleteProfile[] | null = null;
+  const put = (who: string, colour: PodColorId) => { if (isGuest(who)) keep({ guestColour: { ...settings.guestColour, [who]: colour } }); else out = changeAthlete(who, { colour }); };
+  if (other >= 0 && other !== me) put(here[other].id, cols[me]);
+  put(id, to); return out;
 }
 
-/** Sits above Go in every game. Everyone who has played before is one tap away. */
-export function WhoRow({ all, here, setHere, add, note }: People & { add: () => void; note?: string }) {
+export interface Crew { all: AthleteProfile[]; here: AthleteProfile[]; setHere: (ids: string[]) => void; setAll: (a: AthleteProfile[]) => void; redraw: () => void; note?: string; sides?: Side[] | null }
+/** Sits above Go in every game. Tap a name to join, tap it again to change it, and Guest adds a player with no typing. */
+export function WhoRow({ all, here, setHere, setAll, redraw, note, sides }: Crew) {
+  const [edit, setEdit] = useState(''), row = useRef<HTMLDivElement>(null), last = useRef(''), ids = here.map((p) => p.id), cols = coloursFor(here), who = here.find((p) => p.id === edit), at = who ? ids.indexOf(who.id) : -1;
+  const side = (i: number) => sides?.findIndex((x) => x.seats.includes(i)) ?? -1, shade = (i: number) => (sides ? sides[side(i)]?.colour ?? cols[i] : cols[i]);
+  useEffect(() => { if (last.current) row.current?.querySelector(`[data-id="${last.current}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); last.current = ''; }, [ids.join()]);
+  const join = (id: string) => { last.current = id; setHere([...ids, id]); }, free = freeGuest(here);
+  const changed = (a: AthleteProfile[] | null) => (a ? setAll(a) : redraw());
+  const nameless = who && (isGuest(who.id) || unusedMe() === who.id);
+  const name = (n: string) => {
+    if (!who || !n) return;
+    const known = all.find((p) => p.name.toLowerCase() === n.toLowerCase() && p.id !== who.id), swap = (id: string) => { last.current = id; setHere([...new Set(ids.map((i) => (i === who.id ? id : i)))]); setEdit(id); };
+    if (known) return swap(known.id);
+    if (!isGuest(who.id)) return setAll(renameAthlete(who.id, n));
+    // The guest becomes a real person, and keeps the colour and age they had.
+    const me = all.length === 1 && !ids.includes(all[0].id) ? unusedMe() : null, id = me ?? addAthlete(n).created.id; if (me) renameAthlete(me, n);
+    setAll(changeAthlete(id, { age: who.age, colour: who.colour })); const { [who.id]: _c, ...guestColour } = settings.guestColour, { [who.id]: _a, ...guestAge } = settings.guestAge; keep({ guestColour, guestAge }); swap(id);
+  };
   return (
-    <div className="players" role="group" aria-label="Who’s playing?"><p>{note || 'Who’s playing?'}</p>
-      <div><div className="names"><Names list={[...all, ...GUESTS.filter((g) => here.some((h) => h.id === g.id))]} here={here} setHere={setHere} /></div><button className="add" onClick={add}>Add</button></div></div>);
+    <div className="players" role="group" aria-label="Who’s playing?">
+      {who && <div className="edit" role="group" aria-label={`Change ${who.name}`}>
+        <div>{nameless ? <form onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement)?.blur(); }}><input key={who.id} maxLength={16} placeholder={`${who.name}. Type a name`} aria-label={`Name for ${who.name}`} autoComplete="off" enterKeyHint="done" onBlur={(e) => name(e.target.value.trim())} /></form> : <b>{who.name}</b>}<button className="line" onClick={() => setEdit('')}>Done</button></div>
+        {!sides && <div className="swatches" role="group" aria-label="Colour">{PLAYER_COLOURS.map((c) => <button key={c} aria-label={COLOUR[c]} aria-pressed={cols[at] === c} style={{ background: POD_COLORS[c].hex }} onClick={() => changed(paint(here, who.id, c))} />)}</div>}
+        <div>{sides?.length === 2 && <button className="line" onClick={() => { const team = { ...settings.team }; here.forEach((p, i) => { team[p.id] = side(i) as 0 | 1; }); team[who.id] = side(at) ? 0 : 1; keep({ team }); redraw(); }} disabled={sides[side(at)].seats.length < 2}>To {sides[side(at) ? 0 : 1].name}</button>}
+          <select value={who.age ?? ''} aria-label={`Age of ${who.name}`} onChange={(e) => changed(age(who.id, e.target.value))}><option value="">Any age</option>{AGES.map(([a, n]) => <option key={a} value={a}>{n}</option>)}</select>
+          <button className="line" disabled={here.length < 2} onClick={() => { setHere(ids.filter((i) => i !== who.id)); setEdit(''); }}>Sit out</button></div></div>}
+      <p>{note || 'Who’s in? Tap a name to change it'}</p>
+      <div><div className="names" ref={row}>{here.map((p, i) => <button key={p.id} data-id={p.id} aria-pressed="true" aria-expanded={edit === p.id} onClick={() => setEdit(edit === p.id ? '' : p.id)}><Dot c={shade(i)} />{p.name}</button>)}
+        {all.filter((p) => !ids.includes(p.id)).map((p) => <button key={p.id} data-id={p.id} aria-label={`${p.name}. Add`} onClick={() => join(p.id)}>{p.name}</button>)}</div>
+        <button className="add" disabled={!free} aria-label="Add a guest" onClick={() => free && join(free.id)}>+ Guest</button></div></div>);
 }
 
 export function AddName({ all, here, setHere, setAll }: People & { setAll: (a: AthleteProfile[]) => void }) {
@@ -33,22 +60,10 @@ export function AddName({ all, here, setHere, setAll }: People & { setAll: (a: A
 }
 
 /** An age group for each person, so a three year old and a grown up can play the same quiz. */
-function Ages({ list, changed }: { list: AthleteProfile[]; changed: (a?: AthleteProfile[]) => void }) {
-  const set = (id: string, v: string) => { const age = (v || undefined) as Age | undefined; if (!isGuest(id)) return changed(changeAthlete(id, { age })); const g = { ...settings.guestAge }; if (age) g[id] = age; else delete g[id]; keep({ guestAge: g }); changed(); };
+const age = (id: string, v: string): AthleteProfile[] | null => { const to = (v || undefined) as Age | undefined; if (!isGuest(id)) return changeAthlete(id, { age: to }); const { [id]: _, ...g } = settings.guestAge; keep({ guestAge: to ? { ...g, [id]: to } : g }); return null; };
+function Ages({ list, changed }: { list: AthleteProfile[]; changed: (a: AthleteProfile[]) => void }) {
+  const set = (id: string, v: string) => { const a = age(id, v); if (a) changed(a); };
   return <ul className="ages">{list.map((p) => <li key={p.id}><label><b>{p.name}</b></label>{!isGuest(p.id) && <select value={p.colour ?? ''} aria-label={`Colour for ${p.name}`} onChange={(e) => changed(changeAthlete(p.id, { colour: (e.target.value || undefined) as PodColorId | undefined }))}><option value="">Any colour</option>{PLAYER_COLOURS.map((c) => <option key={c} value={c}>{COLOUR[c]}</option>)}</select>}<select value={p.age ?? ''} aria-label={`Age of ${p.name}`} onChange={(e) => set(p.id, e.target.value)}><option value="">Any age</option>{AGES.map(([a, n]) => <option key={a} value={a}>{n}</option>)}</select></li>)}</ul>;
-}
-
-export function WhoSheet({ all, here, setHere, setAll, redraw, close }: People & { setAll: (a: AthleteProfile[]) => void; redraw: () => void; close: () => void }) {
-  return (
-    <Sheet title="Who’s playing?" close={close}>
-      <p>Tap everyone who is in. They take turns in that order.</p>
-      <div className="people"><Names list={all} here={here} setHere={setHere} /></div>
-      <AddName all={all} here={here} setHere={setHere} setAll={setAll} />
-      <h3>Colours and ages</h3><p>A colour of your own on the pods, and quiz questions that fit. If two people want the same colour, the first one playing gets it.</p>
-      <Ages list={here} changed={(a) => (a ? setAll(a) : redraw())} />
-      <h3>Just visiting</h3><p>Ready to play, with no name needed. Their scores are not kept.</p>
-      <div className="people"><Names list={GUESTS} here={here} setHere={setHere} /></div>
-    </Sheet>);
 }
 
 /** Change or remove someone for good. Lives in Settings, because it is not part of starting a game. */
@@ -56,5 +71,5 @@ export function EditNames({ all, here, setHere, setAll, remove }: People & { set
   const [drop, setDrop] = useState('');
   return <>{all.map((p) => <form key={p.id} onSubmit={(e) => e.preventDefault()}><input defaultValue={p.name} maxLength={16} aria-label={`Name for ${p.name}`} onBlur={(e) => { const n = e.target.value.trim(); if (n && n !== p.name) setAll(renameAthlete(p.id, n)); }} />{all.length > 1 && <button type="button" className="text" onClick={() => { if (drop !== p.id) return setDrop(p.id); setAll(remove(p.id)); setHere(here.map((h) => h.id).filter((i) => i !== p.id)); setDrop(''); }}>{drop === p.id ? 'Really?' : 'Remove'}</button>}</form>)}
     <AddName all={all} here={here} setHere={setHere} setAll={setAll} />
-    <h3>Colours and ages</h3><p>A colour of your own on the pods, and quiz questions that fit. If two people want the same colour, the first one playing gets it.</p><Ages list={all} changed={(a) => a && setAll(a)} /></>;
+    <h3>Colours and ages</h3><p>A colour of your own on the pods, and quiz questions that fit. If two people want the same colour, the first one playing gets it.</p><Ages list={all} changed={setAll} /></>;
 }

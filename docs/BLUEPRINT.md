@@ -1,0 +1,21 @@
+# How every Lumo game works
+
+One page. If a new game or screen breaks one of these, change the game, or change this page and say why.
+
+1. **Pick, who, Go.** A game is ready to play the moment it opens. Defaults follow what a normal BlazePod activity would do. Nobody has to open a setting.
+2. **Change it where you see it.** Everything you can change is on the game's own page, showing what it is set to now. Tap it, and the choices open in place. One tap puts it all back to normal.
+3. **The same choices, in the same order.** Teams, how you win, lights, time, rounds, then the rest. A game shows only the ones that matter to it. Three sit on the page, and the others are under More.
+4. **Players are one tap.** Anyone who has played before is one tap away. Guest adds a player with no typing. Tap a name to change their colour, age or team, or to type over Guest.
+5. **A colour means a person or a team.** The exception is a game where colour is the point, like the quiz or Red light. Red is never a player: it means wrong, or burnt.
+6. **Every game ends properly.** A winner, or your best. Said out loud, shown on the pods, then the running score.
+7. **Different rules, different record.** Changing how a game is scored starts its own bests and its own running score.
+
+## What a pod can and can't tell us
+
+- It knows it was hit, when, and roughly how hard. It does not know who hit it, only which colour it was showing.
+- So when people race, everyone needs a pod of their own lit. Four players needs four pods.
+- Each pod times its own hit. In First to hit, close calls go by the pods' clocks, not by which message reached the phone first.
+
+## Where the choices live
+
+`src/ui/dials.ts` lists every choice for every game, in order. The game page and the More sheet both draw from it, so they can't drift apart.

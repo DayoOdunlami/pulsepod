@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AthleteProfile, DrillConfig, SessionRecord } from '../domain/drills';
 import { table, points } from '../domain/fair';
 import { placesOf, seats, TOGETHER, type Plan } from '../domain/plan';
+import { sidesFor } from '../domain/sides';
 import { COLOUR } from '../domain/questions';
 import { coloursFor, isGuest } from '../domain/people';
 import { coverOf, mark } from './covers';
@@ -44,7 +45,7 @@ export function SessionScreen({ night, slots, go, skip, end, again }: { night: N
     <div className="result" key={`${night.at}.${night.turn}`}><header><span>{night.plan.name}, {night.at + 1} of {night.steps.length}</span></header>
       {night.note && <p className="lead">{night.note}</p>}
       <h1>{c.name}</h1>
-      <p className="lead">{group ? (d.mode === 'hot_potato' ? `Everyone. ${whose(night.people, slots)}` : d.mode === 'quiz_buzzer' ? `Everyone. ${night.people.map((p, i) => `${p.name} pod ${i + 1}`).join(', ')}` : coloursFor(night.people).slice(0, 2).map((k, i) => `${night.people[i].name} is ${COLOUR[k].toLowerCase()}`).join(', ')) : solo ? c.line : `${who.name}, your go`}</p>
+      <p className="lead">{group ? (d.mode === 'hot_potato' ? `Everyone. ${whose(night.people, slots)}` : d.mode === 'quiz_buzzer' ? `Everyone. ${night.people.map((p, i) => `${p.name} pod ${i + 1}`).join(', ')}` : sidesFor(d, night.people, settings.team).map((x) => (x.seats.length > 1 || d.mode === 'tug_of_war' && night.people.length > 2 ? `${x.name}: ${x.seats.map((i) => night.people[i].name).join(' and ')}` : `${x.name} is ${COLOUR[x.colour].toLowerCase()}`)).join('. ')) : solo ? c.line : `${who.name}, your go`}</p>
       {left > 0 && <p className="lead">{group || solo ? `Starts in ${left}` : `Lights come on in ${left}. Hit one to start`}</p>}
       {!solo && (night.at > 0) ? <ol className="board">{rows.map((r) => <li key={r.name}><span>{r.place}</span>{r.name}<b>{r.pts}</b></li>)}</ol> : <svg viewBox="-20 -40 340 340" className="picture" aria-hidden="true">{c.art}</svg>}
       <footer><button className="go" onClick={() => { setLeft(0); go(false); }}>Go</button><button className="line" onClick={() => { setLeft(0); skip(); }}>Skip</button><button className="line" onClick={end}>End</button></footer></div>);

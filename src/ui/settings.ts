@@ -2,13 +2,14 @@ import { Capacitor } from '@capacitor/core';
 import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import type { Sort } from '../domain/find';
 import type { Plan } from '../domain/plan';
+import type { PodColorId } from '../ble/protocol';
 import type { Age } from '../domain/questions';
 import { audioCues } from '../engine/audio';
 
 export type Look = 'posters' | 'night' | 'day';
-export interface Settings { /** Ages for visitors, on this phone only. */ guestAge: Record<string, Age>; look: Look; voice: boolean; sound: boolean; mute: boolean; here: string[]; last: string; tab: 'Train' | 'Games' | 'History' | 'Settings'; at: Record<string, string>; have: number; sort: Partial<Record<'Train' | 'Games', Sort>>; fair: boolean; plans: Plan[]; spots: Record<string, [number, number]> }
+export interface Settings { /** Ages for visitors, on this phone only. */ guestAge: Record<string, Age>; guestColour: Record<string, PodColorId>; /** Who was put in which team by hand. */ team: Record<string, 0 | 1>; look: Look; voice: boolean; sound: boolean; mute: boolean; here: string[]; last: string; tab: 'Train' | 'Games' | 'History' | 'Settings'; at: Record<string, string>; have: number; sort: Partial<Record<'Train' | 'Games', Sort>>; fair: boolean; plans: Plan[]; spots: Record<string, [number, number]> }
 const KEY = 'lumo.settings.v2';
-const base: Settings = { guestAge: {}, look: 'posters', voice: true, sound: true, mute: false, here: [], last: '', tab: 'Train', at: {}, have: 4, sort: {}, fair: true, plans: [], spots: {} };
+const base: Settings = { guestAge: {}, guestColour: {}, team: {}, look: 'posters', voice: true, sound: true, mute: false, here: [], last: '', tab: 'Train', at: {}, have: 4, sort: {}, fair: true, plans: [], spots: {} };
 export const settings: Settings = (() => { try { const s = { ...base, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; return s.tab === 'Players' ? { ...s, tab: 'Settings' } : s; } catch { return { ...base }; } })();
 export function keep(p: Partial<Settings>) { Object.assign(settings, p); try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* storage off */ } }
 

@@ -1,3 +1,4 @@
+import type { Side } from '../domain/sides';
 import { POD_COLORS, type PodColorId } from '../ble/protocol';
 import type { PodManager } from '../ble/PodManager';
 import type { PodState, PodTapEvent } from '../ble/types';
@@ -19,6 +20,8 @@ export interface StartDrillOptions {
   athlete?: AthleteProfile;
   /** Everyone in it, in seat order, for games that deal the pods out. */
   players?: { name: string; colour: PodColorId }[];
+  /** The colours in a race, when that is people or teams. */
+  sides?: Side[];
 }
 
 export interface TapFeedback {
@@ -32,7 +35,9 @@ export interface TapFeedback {
 export interface ActiveCue {
   podId: string;
   colorId: PodColorId;
-  role: 'target' | 'distractor' | 'p1' | 'p2' | 'sequence';
+  role: 'target' | 'distractor' | 'side' | 'sequence';
+  /** Which side it belongs to, counting from one. */
+  player?: number;
   litAtMs: number;
   /** A pod starts its own clock again when its colour changes. This is what went before. */
   earlierMs?: number;
@@ -93,6 +98,7 @@ export interface LiveSessionState {
   roster: { id: string; slot: number; name: string }[];
   /** Numbers of pods that dropped out during this game. */
   dropped: number[];
+  sides: Side[];
   /** Hot potato: the pod that just blew, and whose it was, while it is showing. */
   boom: { slot: number; name?: string } | null;
   /** Hot potato: the pod that blew, one for each round. */
@@ -153,6 +159,10 @@ export class DrillRunner {
   private buzzerLocked = false;
   private hotPotatoEndPerfMs = 0;
   private hotPotatoFuseMs = 1;
+  /** Sides with nowhere new to go yet, and the last pod each one hit. */
+  private waiting: number[] = [];
+  private lastOf = new Map<number, string>();
+  private race: { pod: PodState; player: number; colorId: PodColorId; ms: number; timed: boolean }[] = [];
   private players: { name: string; colour: PodColorId }[] = [];
   private hotPotatoPodId: string | null = null;
   private tugFrontier = 0;
@@ -187,6 +197,7 @@ export class DrillRunner {
     }
 
     this.players = options.players ?? [];
+    this.waiting = []; this.race = []; this.lastOf.clear();
     const startMode = options.startMode ?? 'now';
     this.activeAthlete = options.athlete ?? { id: 'athlete-default', name: 'Me' };
     this.sessionStartedAt = Date.now();
@@ -220,6 +231,7 @@ export class DrillRunner {
       survivalLives: this.survivalLives,
       survivalWindowMs: this.survivalWindowMs,
       roster: pods.map(({ id, slot, name }) => ({ id, slot, name })),
+      sides: options.sides ?? [drill.targetColors[0] ?? 'cyan', drill.player2Color].map((colour, i) => ({ name: `Player ${i + 1}`, colour, seats: [i] })),
     };
     this.present = new Map(pods.map((p) => [p.id, p.slot]));
     this.unsubPods = this.manager.onPodsChanged((now) => this.watchPods(now));
@@ -286,7 +298,7 @@ export class DrillRunner {
     const drill = this.state.drill;
     if (!drill || !['armed', 'countdown', 'running', 'resting'].includes(this.state.phase)) return;
     const left = this.present.size;
-    const ended = left < (FEWEST[drill.mode] ?? 1);
+    const first = drill.mode === 'versus_2p' && drill.win === 'first', ended = left < Math.max(FEWEST[drill.mode] ?? 1, first ? this.state.sides.length : 0);
     this.state.dropped = [...this.state.dropped, slot];
     this.state.dropNote = { at: Date.now(), ended, text: `Pod ${slot} has dropped${ended ? '. Not enough pods to carry on' : ''}` };
     if (ended) {
@@ -322,7 +334,8 @@ export class DrillRunner {
         if (cue) this.passHotPotato();
         break;
       case 'versus_2p':
-        if (cue) this.scheduleNext(() => this.spawnVersusPlayerCue(cue.role === 'p1' ? 1 : 2));
+        if (first) { if (cue && !this.race.length) this.spawnRace(); }
+        else if (cue?.player) { const n = cue.player; this.scheduleNext(() => this.spawnSide(n)); }
         break;
       case 'color_hunt':
         if (cue?.role === 'target') {
@@ -440,8 +453,7 @@ export class DrillRunner {
         this.advanceMemorySequence();
         break;
       case 'versus_2p':
-        this.spawnVersusPlayerCue(1);
-        this.spawnVersusPlayerCue(2);
+        if (drill.win === 'first') this.spawnRace(); else this.state.sides.forEach((_, i) => this.spawnSide(i + 1));
         break;
       case 'survival':
         this.spawnSurvivalCue();
@@ -813,23 +825,53 @@ export class DrillRunner {
     }, totalWatchMs);
   }
 
-  private spawnVersusPlayerCue(player: 1 | 2): void {
-    const drill = this.state.drill;
-    if (!drill || this.state.phase !== 'running') return;
+  /** Lights one side's colour on a pod they have not just hit. With as many sides as pods there may be nowhere new, so they wait for someone else to free one. */
+  private spawnSide(player: number): void {
+    const side = this.state.sides[player - 1];
+    if (!side || this.state.phase !== 'running' || [...this.activeCues.values()].some((c) => c.player === player)) return;
+    const free = this.manager.getPods().filter((p) => p.connected && !this.activeCues.has(p.id)), fresh = free.filter((p) => p.id !== this.lastOf.get(player));
+    if (fresh.length) return this.lightSide(pickRandom(fresh), player);
+    if (this.waiting.includes(player)) return;
+    this.waiting.push(player);
+    // Nobody freed one in time, so any pod will do.
+    this.schedule(() => {
+      if (!this.waiting.includes(player) || this.state.phase !== 'running') return;
+      const any = this.manager.getPods().filter((p) => p.connected && !this.activeCues.has(p.id));
+      if (any.length) this.lightSide(pickRandom(any), player); else this.waiting = this.waiting.filter((w) => w !== player);
+    }, 1200);
+  }
 
-    const pod = this.pickAvailablePod(false);
-    if (!pod) return;
+  private lightSide(pod: PodState, player: number): void {
+    this.waiting = this.waiting.filter((w) => w !== player);
+    this.lightPod(pod, this.state.sides[player - 1].colour, 'side', true);
+    this.activeCues.get(pod.id)!.player = player;
+  }
 
-    const colorId =
-      player === 1
-        ? drill.targetColors[0] ?? 'cyan'
-        : drill.player2Color ?? 'amber';
-
-    this.state.cuePrompt = `P1 (${POD_COLORS[drill.targetColors[0] ?? 'cyan'].name.toUpperCase()}) vs P2 (${POD_COLORS[drill.player2Color ?? 'amber'].name.toUpperCase()})`;
-    this.state.cuePromptColor = null;
+  /** First to hit: every side lights at once. */
+  private spawnRace(): void {
+    if (this.state.phase !== 'running') return;
+    this.clearActiveCuesOnly();
+    void this.manager.turnOffAll();
+    this.race = [];
+    const pods = shuffle(this.manager.getPods().filter((p) => p.connected));
+    this.state.sides.forEach((_, i) => pods[i] && this.lightSide(pods[i], i + 1));
     this.emit();
+  }
 
-    this.lightPod(pod, colorId, player === 1 ? 'p1' : 'p2', true);
+  /** Messages can arrive out of order, so wait a moment, then go by each pod's own clock. */
+  private settleRace(): void {
+    const drill = this.state.drill;
+    if (!drill || this.state.phase !== 'running' || !this.race.length) return;
+    const won = this.race.every((x) => x.timed) ? [...this.race].sort((a, b) => a.ms - b.ms)[0] : this.race[0];
+    this.race = [];
+    this.clearActiveCuesOnly();
+    void this.manager.turnOffAll();
+    void this.manager.setColor(won.pod.id, POD_COLORS[won.colorId].rgb, won.colorId, false);
+    audioCues.hit(drill.soundEnabled, 1);
+    this.recordOutcome(won.pod, won.colorId, 'hit', won.ms, won.timed, won.player);
+    const points = this.state.hits.filter((h) => h.outcome === 'hit' && h.player === won.player).length;
+    this.schedule(() => void this.manager.turnOff(won.pod.id), 450);
+    this.schedule(() => (points >= drill.targetHits ? this.completeRound() : this.spawnRace()), points >= drill.targetHits ? 600 : randomBetween(900, 2400));
   }
 
   private spawnSurvivalCue(): void {
@@ -1071,8 +1113,7 @@ export class DrillRunner {
     this.state.tugFrontier = this.tugFrontier;
     this.state.tugTotal = total;
 
-    const p1Color = drill.targetColors[0] ?? 'cyan';
-    const p2Color = drill.player2Color ?? 'amber';
+    const [p1Color, p2Color] = this.state.sides.map((x) => x.colour);
 
     if (this.tugFrontier >= total) {
       this.state.p1Score++;
@@ -1108,9 +1149,9 @@ export class DrillRunner {
       const isP1Active = idx === this.tugFrontier - 1;
       const isP2Active = idx === this.tugFrontier;
       if (isP1Active) {
-        this.lightPod(pod, color, 'p1', false);
+        this.lightPod(pod, color, 'side', false); this.activeCues.get(pod.id)!.player = 1;
       } else if (isP2Active) {
-        this.lightPod(pod, color, 'p2', false);
+        this.lightPod(pod, color, 'side', false); this.activeCues.get(pod.id)!.player = 2;
       } else {
         void this.manager.setColor(pod.id, POD_COLORS[color].rgb, color, false);
       }
@@ -1239,6 +1280,13 @@ export class DrillRunner {
 
     if (drill.mode === 'quiz_pods') return this.answer(pod, reactionMs, hardwareTimed);
 
+    if (drill.mode === 'versus_2p' && drill.win === 'first') {
+      this.activeCues.delete(ev.podId);
+      this.race.push({ pod, player: cue.player ?? 1, colorId: cue.colorId, ms: reactionMs, timed: hardwareTimed });
+      if (this.race.length === 1) this.schedule(() => this.settleRace(), 150);
+      return;
+    }
+
     if (cue.role === 'distractor') {
       if (cue.timeoutId) clearTimeout(cue.timeoutId);
       this.activeCues.delete(ev.podId);
@@ -1263,8 +1311,7 @@ export class DrillRunner {
       void this.manager.turnOff(ev.podId);
     }
 
-    const player: 1 | 2 | undefined =
-      cue.role === 'p1' ? 1 : cue.role === 'p2' ? 2 : undefined;
+    const player = cue.player;
 
     audioCues.hit(drill.soundEnabled, this.state.streak + 1);
     this.recordOutcome(pod, cue.colorId, 'hit', reactionMs, hardwareTimed, player);
@@ -1303,8 +1350,10 @@ export class DrillRunner {
         this.scheduleNext(() => this.spawnHomeBaseCue());
         break;
       case 'versus_2p':
-        if (player === 1) this.scheduleNext(() => this.spawnVersusPlayerCue(1));
-        if (player === 2) this.scheduleNext(() => this.spawnVersusPlayerCue(2));
+        if (player) {
+          this.lastOf.set(player, ev.podId);
+          this.scheduleNext(() => { for (const w of [...this.waiting]) this.spawnSide(w); this.spawnSide(player); });
+        }
         break;
       case 'survival':
         this.survivalWindowMs = Math.max(320, Math.round(this.survivalWindowMs * 0.93));
@@ -1337,7 +1386,7 @@ export class DrillRunner {
     outcome: HitRecord['outcome'],
     reactionMs: number | null,
     hardwareTimed: boolean,
-    player?: 1 | 2
+    player?: number
   ): void {
     const rec: HitRecord = {
       id: makeHitId(),
@@ -1482,6 +1531,7 @@ export class DrillRunner {
       dropped: [],
       caught: [],
       boom: null,
+      sides: [],
       dropNote: null,
     };
   }

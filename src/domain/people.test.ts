@@ -6,7 +6,7 @@ const run = (who: { id: string; name: string }, x = {}) => ({ id: 's', athleteId
 
 test('visitors make up the numbers, and only when a game needs them', () => {
   expect(seated([A], 1, 9)).toEqual([A]);
-  expect(seated([A], 2, 9).map((p) => p.name)).toEqual(['Dayo', 'Player 2']);
+  expect(seated([A], 2, 9).map((p) => p.name)).toEqual(['Dayo', 'Guest']);
   expect(seated([G], 2, 9).map((p) => p.id)).toEqual(['guest-2', 'guest-1']);
   expect(seated([A, B, C], 2, 2)).toEqual([A, B]);
 });

@@ -39,6 +39,7 @@ export function useCaller(live: LiveSessionState, names: string[]) {
     if (q && (q.n !== b?.n || q.say !== b.say)) say(`${q.say}? ${q.silent ? '' : q.options.map((o) => `${SAYS[o.colorId]}, ${o.text}`).join('. ')}`);
     else if (q && !q.done && q.options.filter((o) => o.out).length > (b?.options.filter((o) => o.out).length ?? 0)) say('No. Try another');
     else if (q?.done && !b?.done) say('Yes');
+    if (d.win === 'first' && d.mode === 'versus_2p' && live.hits.length > a.hits.length) { const p = live.hits.at(-1)!.player; if (p) say(live.sides[p - 1].name); }
     if (d.mode === 'survival' && live.survivalLives < a.survivalLives) say(live.survivalLives === 1 ? 'Last life' : `${live.survivalLives} left`);
     if (d.mode === 'memory_sequence' && a.watchingSequence && !live.watchingSequence) say('Your turn');
     if (live.buzzerWinner && !a.buzzerWinner) say(names[live.buzzerWinner.podSlot - 1] ?? POD_COLORS[live.buzzerWinner.colorId].name);
@@ -51,12 +52,12 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
   const name = (i: number, col: PodColorId) => here[i]?.name ?? POD_COLORS[col].name;
   useCaller(live, here.map((p) => p.name));
   const seat = coloursFor(here, 8);
-  const duel = m === 'versus_2p' || m === 'tug_of_war', run = live.phase === 'running';
+  const sides = live.sides, duel = m === 'versus_2p' || m === 'tug_of_war', run = live.phase === 'running';
   const flood: PodColorId | null = !run ? null : live.buzzerWinner?.colorId ?? (['color_hunt', 'go_no_go', 'hot_potato'].includes(m) ? live.cuePromptColor : null);
   const style = flood && !(m === 'hot_potato' && flood === 'amber') ? { background: HEX[flood], color: dark(flood) ? '#121633' : '#fff', '--ink': dark(flood) ? '#121633' : '#fff' } as React.CSSProperties : undefined;
 
   let big = String(live.hitCount), under = '';
-  if (live.phase === 'countdown') { big = String(live.countdownValue); under = m === 'hot_potato' && here.length > 1 ? whose(here, live.roster.map((r) => r.slot)) : c.line; }
+  if (live.phase === 'countdown') { big = String(live.countdownValue); under = m === 'hot_potato' && here.length > 1 ? whose(here, live.roster.map((r) => r.slot)) : duel ? sides.map((x) => `${x.name} is ${COLOUR[x.colour].toLowerCase()}`).filter((t) => !/team is/.test(t)).join('. ') || sides.map((x) => `${x.name}: ${x.seats.map((i) => here[i]?.name).join(' and ')}`).join('. ') : c.line; }
   else if (live.phase === 'armed') { big = 'Hit'; under = 'any light to start'; }
   else if (live.phase === 'resting') { big = String(live.restRemainingSec); under = d.work ? `Work. Lights next, round ${live.currentRound + 1} of ${live.totalRounds}` : `Rest. Round ${live.currentRound + 1} of ${live.totalRounds} next`; }
   else if (m === 'color_hunt' && live.cuePromptColor) big = POD_COLORS[live.cuePromptColor].name;
@@ -73,8 +74,8 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
   return (
     <div className="play" style={style} data-virtual={virtual || undefined}>
       {duel && live.phase !== 'countdown' && live.phase !== 'armed' && (
-        <div className="halves" style={{ gridTemplateColumns: `${Math.max(18, Math.min(82, tug))}fr ${Math.max(18, Math.min(82, 100 - tug))}fr` }}>
-          {seat.slice(0, 2).map((k, i) => <div key={k} style={{ background: HEX[k], color: dark(k) ? '#121633' : '#fff' }}><b>{m === 'tug_of_war' ? '' : live.hits.filter((h) => h.outcome === 'hit' && h.player === i + 1).length}</b><span>{name(i, k)}</span></div>)}
+        <div className="halves" data-n={sides.length} style={sides.length > 2 ? { gridTemplateColumns: `repeat(${sides.length === 4 ? 2 : sides.length}, 1fr)` } : { gridTemplateColumns: `${Math.max(18, Math.min(82, tug))}fr ${Math.max(18, Math.min(82, 100 - tug))}fr` }}>
+          {sides.map(({ colour: k, name: called }, i) => <div key={k} style={{ background: HEX[k], color: dark(k) ? '#121633' : '#fff' }}><b>{m === 'tug_of_war' ? '' : live.hits.filter((h) => h.outcome === 'hit' && h.player === i + 1).length}</b><span>{called}</span></div>)}
         </div>)}
       {run && left != null && !['survival', 'all_out', 'route'].includes(m) && <div className="time" style={{ transform: `scaleX(${left / total})` }} />}
       <header><span>{duel ? '' : here.length > 1 && (['hot_potato', 'quiz_buzzer'].includes(m) || d.quiz?.together) ? c.name : here[0].name}</span>{m === 'survival' && run && <span className="lives" aria-label={`${live.survivalLives} lives left`}>{[1, 2, 3].map((n) => <i key={n} data-on={n <= live.survivalLives || undefined} />)}</span>}<SoundButton /></header>

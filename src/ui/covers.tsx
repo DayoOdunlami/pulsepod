@@ -34,9 +34,9 @@ export const COVERS: Record<DrillMode | 'fresh', Cover> = {
     art: <>{dot(62, 92, 46, '#6f8bff')}{dot(238, 92, 46, '#2ee07a')}{dot(62, 232, 46, '#ff7fd0')}{dot(238, 232, 58, 'var(--pop)')}{line('M122 128q4 -40 34 -36t22 38q-6 16 -26 26v18', 14)}{dot(152, 206, 10)}</> },
   hot_potato: { name: 'Hot potato', line: 'Hit it to pass it on. Nobody knows when it blows.', zone: 'Games', people: 'Two or more', min: 2, max: 9, bg: '#ff8a1f', ink: K, tint: '#ffb066', deep: '#a84e00', pop: '#d61f1f',
     art: <>{dot(140, 180, 96)}{line('M205 108q30 -46 62 -22', 14)}{dot(272, 82, 24, 'var(--pop)')}{line('M272 40v-22M300 60l18-14M304 92h20', 10)}</> },
-  tug_of_war: { name: 'Tug of war', line: 'Pods in a line. Pull the light to your end.', zone: 'Games', people: 'Two players', min: 2, max: 2, bg: '#4a2fbd', ink: W, tint: '#a796ff', deep: '#4a2fbd', pop: '#ffb21a',
+  tug_of_war: { name: 'Tug of war', line: 'Pods in a line. Pull the light to your end.', zone: 'Games', people: 'Two, or two teams', min: 2, max: 6, bg: '#4a2fbd', ink: W, tint: '#a796ff', deep: '#4a2fbd', pop: '#ffb21a',
     art: <>{line('M10 150h280', 14, 0.35)}{[30, 90, 150].map((x) => dot(x, 150, 26, '#4fe3ff'))}{[210, 270].map((x) => dot(x, 150, 26, 'var(--pop)'))}{line('M180 60v180', 10)}</> },
-  versus_2p: { name: 'Head to head', line: 'Two colours, one floor. Chase your own.', zone: 'Games', people: 'Two players', min: 2, max: 2, bg: '#0f7d78', ink: W, tint: '#5fe0d8', deep: '#0f7d78', pop: '#ffb21a',
+  versus_2p: { name: 'Head to head', line: 'Everyone has a colour. Chase your own.', zone: 'Games', people: 'Two or more, or teams', min: 2, max: 6, bg: '#0f7d78', ink: W, tint: '#5fe0d8', deep: '#0f7d78', pop: '#ffb21a',
     art: <>{line('M40 60L130 150L50 240', 22, 1, '#4fe3ff')}{line('M260 60L170 150L250 240', 22, 1, 'var(--pop)')}{dot(130, 150, 34, '#4fe3ff')}{dot(170, 150, 34, 'var(--pop)')}</> },
   memory_sequence: { name: 'Copycat', line: 'Watch the lights. Play them back.', zone: 'Games', people: 'One or more', min: 1, max: 9, bg: '#2a2f8f', ink: W, tint: '#9aa2ff', deep: '#2a2f8f', pop: '#ff9ddf',
     art: <>{line('M60 70L230 100L90 170L240 240', 12, 0.4)}{dot(60, 70, 20)}{dot(230, 100, 30)}{dot(90, 170, 40)}{dot(240, 240, 52, 'var(--pop)')}</> },
@@ -71,6 +71,7 @@ export function facts(d: DrillConfig) {
   if (d.mode === 'quiz_pods') return `${d.targetHits} questions. ${quizName(d.quiz ?? { kind: 'times' })}`;
   if (d.mode === 'quiz_buzzer') return 'As long as you like';
   if (d.mode === 'hot_potato') return `${d.rounds} ${d.rounds === 1 ? 'round' : 'rounds'}. ${d.potato === 'blind' ? 'No warning' : d.potato === 'own' ? 'Your own colours' : 'Heats up'}`;
+  if (d.mode === 'versus_2p') return d.win === 'first' ? `First hit, up to ${d.targetHits}` : `Most hits in ${d.durationSec} seconds`;
   if (d.mode === 'tug_of_war') return 'First to win';
   if (d.mode === 'survival') return 'Three misses';
   if (d.mode === 'memory_sequence') return `Up to ${d.targetHits}`;

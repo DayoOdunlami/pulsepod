@@ -27,6 +27,10 @@ export interface DrillConfig {
   id: string;
   /** route mode: pod slots in the order they light */
   route?: number[];
+  /** Head to head: most hits when time runs out, or a point to whoever hits theirs first. */
+  win?: 'most' | 'first';
+  /** Head to head with three or four: two teams, not everyone alone. */
+  teams?: boolean;
   /** Hotter, colder: a hidden pod lights up as you get close. */
   glow?: boolean;
   /** Hot potato's lights: blue to red as the fuse burns, the colour of whoever's pod it is, or one colour with no warning at all. */
@@ -69,7 +73,8 @@ export interface HitRecord {
   outcome: 'hit' | 'miss' | 'false_tap';
   reactionMs: number | null;
   hardwareTimed: boolean;
-  player?: 1 | 2;
+  /** Which side hit it, counting from one. */
+  player?: number;
   atElapsedMs: number;
 }
 
@@ -368,8 +373,8 @@ export const PRESET_DRILLS: DrillConfig[] = [
   },
   {
     id: 'preset-versus',
-    name: '2-Player Head-to-Head',
-    subtitle: 'Player 1 (Cyan) vs Player 2 (Amber) — 45s battle',
+    name: 'Head to head',
+    subtitle: 'Everyone has a colour. Chase your own.',
     mode: 'versus_2p',
     isCustom: false,
     minPods: 2,
@@ -383,8 +388,8 @@ export const PRESET_DRILLS: DrillConfig[] = [
     delayMinMs: 80,
     delayMaxMs: 220,
     endCondition: 'time',
-    durationSec: 45,
-    targetHits: 30,
+    durationSec: 30,
+    targetHits: 10,
     rounds: 1,
     restSec: 10,
     soundEnabled: true,

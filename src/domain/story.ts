@@ -1,3 +1,4 @@
+import type { Side } from './sides';
 import type { HitRecord, SessionRecord } from './drills';
 
 // What a run says about you, in words. Everything here is worked out from the hits.
@@ -69,16 +70,21 @@ export function winnerOf(scores: [string, number][], how: 'most' | 'least'): { n
 export const guards = (people: string[], slots: number[]): [string, number[]][] => people.map((p, i) => [p, slots.filter((_, k) => k % people.length === i)]);
 
 export interface Ending { head: string; lead: string; /** Seats that won. */ won: number[]; board: { name: string; big: string; note?: string; place: number }[] }
-export function ending(s: SessionRecord, live: { roster: { id: string; slot: number }[]; buzzerScores: Record<string, number>; caught: number[]; p1Score: number; p2Score: number }, names: string[]): Ending | null {
+export function ending(s: SessionRecord, live: { roster: { id: string; slot: number }[]; buzzerScores: Record<string, number>; caught: number[]; p1Score: number; p2Score: number; sides?: Side[]; drill?: { win?: string } | null }, names: string[]): Ending | null {
   const who = (i: number) => names[i] ?? `Player ${i + 1}`, slots = live.roster.map((r) => r.slot);
   /** How quick one person was, whatever the game was really about. */
   const speed = (mine: (h: HitRecord) => boolean) => { const t = s.hits.filter((h) => h.outcome === 'hit' && h.reactionMs && mine(h)).map((h) => h.reactionMs!); return t.length ? `${(mean(t) / 1000).toFixed(2)}s a hit` : undefined; };
-  const end = (scores: number[], show: (n: number) => string, note: (i: number) => string | undefined, lead: string, best = Math.max(...scores)): Ending => {
-    const won = scores.flatMap((v, i) => (v === best ? [i] : [])), w = won.map(who);
-    return { head: won.length === scores.length ? 'A tie' : w.length > 1 ? `${list(w)} win` : `${w[0]} wins`, lead, won, board: scores.map((v, i) => ({ name: who(i), big: show(v), note: note(i), place: 1 + scores.filter((o) => o > v).length })).sort((x, y) => x.place - y.place) };
+  const end = (scores: number[], show: (n: number) => string, note: (i: number) => string | undefined, lead: string, best = Math.max(...scores), called = scores.map((_, i) => who(i))): Ending => {
+    const won = scores.flatMap((v, i) => (v === best ? [i] : [])), w = won.map((i) => called[i]);
+    return { head: won.length === scores.length ? 'A tie' : w.length > 1 ? `${list(w)} win` : `${w[0]} wins`, lead, won, board: scores.map((v, i) => ({ name: called[i], big: show(v), note: note(i), place: 1 + scores.filter((o) => o > v).length })).sort((x, y) => x.place - y.place) };
   };
-  if (s.mode === 'versus_2p') return end([s.stats.p1Hits, s.stats.p2Hits], String, (i) => speed((h) => h.player === i + 1), 'Most lights wins.');
-  if (s.mode === 'tug_of_war') return end([live.p1Score, live.p2Score], (n) => (n ? 'Won' : ''), () => undefined, 'Pulled every light over.');
+  if (s.mode === 'versus_2p' || s.mode === 'tug_of_war') {
+    const sides = live.sides ?? [0, 1].map((i) => ({ name: who(i), seats: [i] })), tug = s.mode === 'tug_of_war', first = live.drill?.win === 'first';
+    const crew = (i: number) => (sides[i].seats.length > 1 || sides.some((x) => x.seats.length > 1) ? list(sides[i].seats.map(who)) : undefined);
+    const e = end(tug ? [live.p1Score, live.p2Score] : sides.map((_, i) => s.hits.filter((h) => h.outcome === 'hit' && h.player === i + 1).length), tug ? (n) => (n ? 'Won' : '') : String,
+      (i) => [crew(i), tug ? undefined : speed((h) => h.player === i + 1)].filter(Boolean).join('. ') || undefined, tug ? 'Pulled every light over.' : first ? 'First to hit takes the point.' : 'Most hits wins.', undefined, sides.map((x) => x.name));
+    return { ...e, won: e.won.flatMap((i) => sides[i].seats) };
+  }
   if (s.mode === 'quiz_buzzer') {
     const n = Math.max(names.length, ...live.roster.map((r, i) => (live.buzzerScores[r.id] ? i + 1 : 0))), scores = Array.from({ length: n }, (_, i) => live.buzzerScores[live.roster[i]?.id] ?? 0);
     if (!scores.some(Boolean)) return { head: 'No points', lead: 'Nobody got one right.', won: [], board: [] };
