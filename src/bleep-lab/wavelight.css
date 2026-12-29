@@ -1,0 +1,601 @@
+/* ==========================================================================
+   Wavelight Bleep — Track-style Pacer UI
+   Inherits every semantic token from Lumo's tokens.css so it adapts cleanly
+   to Pulse Studio, Telemetry, Floorplay, and Posters in Day and Night modes.
+   ========================================================================== */
+
+.wl-screen {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--s-canvas);
+  color: var(--s-ink);
+  padding: calc(14px + var(--top)) 18px calc(18px + var(--foot));
+  gap: 12px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.wl-screen::-webkit-scrollbar {
+  display: none;
+}
+
+/* Header */
+.wl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: none;
+}
+.wl-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px 0 8px;
+  border-radius: var(--radius-chip);
+  border: 1px solid var(--s-line);
+  background: var(--s-card);
+  color: var(--s-ink);
+  font: 700 15px/1 var(--font-body);
+  cursor: pointer;
+}
+.wl-head-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wl-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font: 700 12px/1 var(--font-mono);
+  letter-spacing: 0.03em;
+  background: var(--s-surface);
+  color: var(--s-ink);
+  border: 1px solid var(--s-line);
+  white-space: nowrap;
+}
+.wl-pill[data-tone='ok'] {
+  background: var(--s-ok-bg);
+  color: var(--s-ok);
+  border-color: transparent;
+}
+.wl-pill[data-tone='warn'] {
+  background: rgba(255, 178, 26, 0.2);
+  color: #b56500;
+  border-color: rgba(255, 178, 26, 0.45);
+}
+[data-mode='night'] .wl-pill[data-tone='warn'] {
+  color: #ffd166;
+}
+.wl-pill[data-tone='bad'] {
+  background: rgba(239, 68, 68, 0.16);
+  color: var(--s-bad);
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+/* Title block */
+.wl-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: none;
+}
+.wl-title h1 {
+  margin: 0;
+  font: 900 clamp(28px, 8vw, 38px)/1.02 var(--font-display);
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--s-ink);
+}
+.wl-title p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--s-muted);
+}
+
+/* Surface cards */
+.wl-card {
+  background: var(--s-card);
+  border: 1px solid var(--s-line);
+  border-radius: var(--radius-card);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: none;
+}
+
+/* Room blueprint / live Wavelight track canvas */
+.wl-track-card {
+  background: var(--s-map-bg);
+  color: var(--s-map-ink);
+  border: 1px solid var(--s-chrome-border);
+  border-radius: var(--radius-card);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: none;
+}
+.wl-track-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: 700 12px/1.2 var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+.wl-track-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+/* Setup control groups */
+.wl-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wl-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.wl-group-head label {
+  font: 700 12px/1 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--s-muted);
+}
+.wl-group-head span {
+  font-size: 12px;
+  color: var(--s-muted);
+}
+.wl-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.wl-chip {
+  min-height: 40px;
+  padding: 0 13px;
+  border-radius: var(--radius-chip);
+  border: 1px solid var(--s-line);
+  background: var(--s-surface);
+  color: var(--s-ink);
+  font: 700 14px/1 var(--font-body);
+  cursor: pointer;
+  transition: transform var(--dur-tap) var(--ease-out), background 120ms, border-color 120ms;
+}
+.wl-chip:active {
+  transform: scale(0.97);
+}
+.wl-chip[aria-pressed='true'] {
+  background: var(--s-accent);
+  color: var(--s-accent-ink);
+  border-color: var(--s-accent);
+}
+.wl-chip:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Collapsible advanced pacer options */
+.wl-fold {
+  border: 1px solid var(--s-line);
+  border-radius: var(--radius-card);
+  background: var(--s-card);
+  overflow: hidden;
+  flex: none;
+}
+.wl-fold summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  font: 700 14px/1.2 var(--font-body);
+  color: var(--s-ink);
+  cursor: pointer;
+  min-height: 46px;
+}
+.wl-fold summary::-webkit-details-marker {
+  display: none;
+}
+.wl-fold summary small {
+  font: 600 12px/1 var(--font-mono);
+  color: var(--s-muted);
+}
+.wl-fold-body {
+  padding: 0 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-top: 1px solid var(--s-line);
+  padding-top: 12px;
+}
+
+/* Primary action footer */
+.wl-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 4px;
+  flex: none;
+}
+.wl-btn-go {
+  flex: 1.4;
+  min-height: 54px;
+  border-radius: var(--radius-btn);
+  border: none;
+  background: var(--s-action);
+  color: var(--s-action-ink);
+  font: 800 17px/1 var(--font-body);
+  cursor: pointer;
+  padding: 0 18px;
+  transition: transform var(--dur-tap) var(--ease-out);
+}
+.wl-btn-go:active {
+  transform: scale(0.98);
+}
+.wl-btn-line {
+  flex: 1;
+  min-height: 54px;
+  border-radius: var(--radius-btn);
+  border: 1.5px solid var(--s-line-strong);
+  background: var(--s-card);
+  color: var(--s-ink);
+  font: 700 15px/1 var(--font-body);
+  cursor: pointer;
+  padding: 0 14px;
+}
+
+/* ==========================================================================
+   LIVE WAVELIGHT ARENA (High-contrast distant scoreboard)
+   ========================================================================== */
+.wl-live {
+  background: #0b0e17;
+  color: #f4f6fb;
+  --s-ink: #f4f6fb;
+  --s-muted: #98a4be;
+  --s-card: #131826;
+  --s-surface: #1b2236;
+  --s-line: #28324d;
+  --s-line-strong: #4d5d86;
+  --s-map-bg: #101524;
+  --s-map-ink: #f4f6fb;
+  transition: box-shadow 220ms ease;
+}
+.wl-live[data-urgent='true'] {
+  box-shadow: inset 0 0 0 4px #ffb21a;
+}
+.wl-live[data-strike='1'] {
+  box-shadow: inset 0 0 0 4px #ff5a3c;
+}
+.wl-live[data-phase='recovering'] {
+  background: #091829;
+  box-shadow: inset 0 0 0 4px #22d3ee;
+}
+
+.wl-live-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  flex: none;
+}
+.wl-stat {
+  background: var(--s-card);
+  border: 1px solid var(--s-line);
+  border-radius: var(--radius-card);
+  padding: 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wl-stat small {
+  font: 700 11px/1 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--s-muted);
+}
+.wl-stat strong {
+  font: 700 19px/1.15 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--s-ink);
+}
+
+/* Central Hero Scoreboard */
+.wl-hero {
+  background: var(--s-card);
+  border: 1px solid var(--s-line);
+  border-radius: var(--radius-card);
+  padding: 16px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  position: relative;
+  overflow: hidden;
+  flex: none;
+}
+.wl-progress-strip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.wl-progress-fill {
+  height: 100%;
+  background: #5dffb0;
+  transform-origin: left center;
+  transition: background 180ms;
+}
+.wl-live[data-urgent='true'] .wl-progress-fill {
+  background: #ffb21a;
+}
+.wl-live[data-strike='1'] .wl-progress-fill {
+  background: #ff5a3c;
+}
+.wl-live[data-phase='recovering'] .wl-progress-fill {
+  background: #22d3ee;
+}
+
+.wl-hero-kicker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: 700 12px/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--s-muted);
+}
+.wl-hero-num {
+  font: 900 clamp(74px, 24vw, 118px)/0.9 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  color: #ffffff;
+  margin: 2px 0;
+}
+.wl-hero-cue {
+  font: 700 15px/1.25 var(--font-body);
+  color: #d6e0f5;
+  min-height: 20px;
+}
+
+.wl-strikes-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+.wl-life {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font: 700 12px/1 var(--font-mono);
+  background: rgba(93, 255, 176, 0.14);
+  color: #5dffb0;
+}
+.wl-life[data-warn='true'] {
+  background: rgba(255, 90, 60, 0.22);
+  color: #ff8066;
+}
+.wl-hold-badge {
+  padding: 5px 11px;
+  border-radius: 999px;
+  font: 700 12px/1 var(--font-mono);
+  background: rgba(34, 211, 238, 0.18);
+  color: #67e8f9;
+}
+.wl-spare-badge {
+  padding: 5px 10px;
+  border-radius: 999px;
+  font: 700 12px/1 var(--font-mono);
+  background: rgba(255, 255, 255, 0.08);
+  color: #dbe4f8;
+}
+.wl-spare-badge[data-good='true'] {
+  background: rgba(93, 255, 176, 0.16);
+  color: #5dffb0;
+}
+
+/* Interactive Pod Tap Deck (Virtual / Fallback) */
+.wl-pod-deck {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(94px, 1fr));
+  gap: 8px;
+  flex: none;
+}
+.wl-pod-btn {
+  min-height: 64px;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  background: #171d2e;
+  color: #f4f6fb;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  padding: 6px;
+  transition: transform 90ms ease, border-color 140ms, box-shadow 140ms;
+}
+.wl-pod-btn:active {
+  transform: scale(0.94);
+}
+.wl-pod-btn strong {
+  font: 800 15px/1 var(--font-mono);
+}
+.wl-pod-btn small {
+  font: 700 10px/1 var(--font-mono);
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+.wl-pod-btn[data-target='true'] {
+  border-color: #ffffff;
+  box-shadow: 0 0 18px rgba(93, 255, 176, 0.35);
+}
+
+/* Multi-runner live standings */
+.wl-runners {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  flex: none;
+}
+.wl-runner-tile {
+  background: var(--s-card);
+  border: 1.5px solid var(--s-line);
+  border-radius: var(--radius-card);
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.wl-runner-tile[data-out='true'] {
+  opacity: 0.45;
+}
+.wl-runner-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex: none;
+}
+
+/* ==========================================================================
+   POST-RUN TELEMETRY CARD (WHOOP / Garmin Clarity)
+   ========================================================================== */
+.wl-finish-hero {
+  background: var(--s-card);
+  border: 1px solid var(--s-line);
+  border-radius: var(--radius-card);
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: none;
+}
+.wl-finish-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.wl-finish-score {
+  font: 900 clamp(64px, 20vw, 96px)/0.92 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--s-ink);
+}
+.wl-finish-headline {
+  margin: 0;
+  font: 700 16px/1.3 var(--font-body);
+  color: var(--s-ink);
+}
+.wl-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  flex: none;
+}
+.wl-metric-card {
+  background: var(--s-card);
+  border: 1px solid var(--s-line);
+  border-radius: var(--radius-card);
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.wl-metric-card small {
+  font: 700 10px/1 var(--font-mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--s-muted);
+}
+.wl-metric-card strong {
+  font: 800 21px/1.1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--s-ink);
+}
+.wl-metric-card span {
+  font-size: 12px;
+  color: var(--s-muted);
+}
+
+/* Benchmark Ladder */
+.wl-ladder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.wl-ladder-track {
+  position: relative;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--s-surface);
+  overflow: visible;
+  margin: 6px 0 4px;
+}
+.wl-ladder-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--s-ok);
+}
+.wl-ladder-pin {
+  position: absolute;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--s-action);
+  border: 3px solid var(--s-ink);
+  transform: translate(-50%, -50%);
+}
+.wl-ladder-marks {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  font: 700 11px/1.2 var(--font-mono);
+  color: var(--s-muted);
+}
+.wl-ladder-marks span[data-hit='true'] {
+  color: var(--s-ok);
+}
+
+.wl-caveats {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--s-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wl-chip,
+  .wl-btn-go,
+  .wl-pod-btn,
+  .wl-live {
+    transition: none;
+  }
+}
