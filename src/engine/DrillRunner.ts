@@ -790,17 +790,24 @@ export class DrillRunner {
     this.runCountdown(3, () => this.beginRound());
   }
 
-  /** Each marker lights at the moment he should be there, and stays lit until he should be at the next. The far one means turn. */
+  /**
+   * All green means go. Going out, each pod turns blue as he should be passing it, so at the turn they are all blue. Coming
+   * home, each goes dark as he should be passing it. So dark is rest, and a pod that changes before he gets there says he is behind.
+   */
   private pacers(beep: number, from: number, runMs: number): void {
-    if (this.line.length < 2) return;
-    const p = this.pace!, gaps = this.line.length - 1;
+    if (this.ends[1]) return;
+    const p = this.pace!, gaps = this.line.length - 1, home = this.line[0];
+    const at = (ms: number, fn: () => void) => { const wait = from + ms - performance.now(); if (wait <= 5) fn(); else this.schedule(() => { if (this.state.phase === 'running') fn(); }, wait); };
+    const show = (id: string, c: PodColorId | null) => { if (!this.present.has(id)) return; if (c) void this.manager.setColor(id, POD_COLORS[c].rgb, c, false); else void this.manager.turnOff(id); };
     for (let r = 0; r < p.runs; r++) {
-      const out = ((beep - 1) * p.runs + r) % 2 === 0;
-      // At the far end the light belongs to him if he taps it, and to the pacer if he doesn't.
-      for (let k = 1; k < gaps + (out && !this.ends[1] ? 1 : 0); k++) {
-        const id = this.line[out ? k : gaps - k], on = from + (r + k / gaps) * runMs - performance.now();
-        this.schedule(() => { if (this.state.phase === 'running' && this.present.has(id)) void this.manager.setColor(id, POD_COLORS.white.rgb, 'white', false); }, Math.max(0, on));
-        this.schedule(() => { if (this.present.has(id)) void this.manager.turnOff(id); }, Math.max(0, on) + Math.max(300, runMs / gaps - 40));
+      const start = r * runMs, step = runMs / Math.max(1, gaps);
+      if (((beep - 1) * p.runs + r) % 2 === 0) {
+        // His own pod joins in, unless it is already lit and waiting for him because he is behind.
+        at(start, () => { for (const id of this.line) if (id !== home || !this.activeCues.has(id)) show(id, 'green'); });
+        for (let k = 1; k <= gaps; k++) at(start + k * step, () => show(this.line[k], 'blue'));
+      } else {
+        if (gaps > 0) at(start + step / 2, () => show(this.line[gaps], null));
+        for (let k = gaps - 1; k > 0; k--) at(start + (gaps - k) * step, () => show(this.line[k], null));
       }
     }
   }
@@ -834,9 +841,10 @@ export class DrillRunner {
     this.state.bleep = { ...b, rest: !!this.pace && this.beep > 0 && run > this.owed(this.beep) && this.owed(this.beep) > 0 };
     if (!pod || this.activeCues.has(pod.id) || (this.pace && run > this.owed(this.beep))) return this.emit();
     // One pod and a wall: it can't be hit again until he could have been there and back, or the wobble from the last hit would count.
-    const soonest = run - this.runsDone < 2 ? 0 : this.pace ? (0.7 * gapMs(this.pace, b.level)) / this.pace.runs : 900;
+    // In a long room the beep finds him at the far end, so there it only has to outlast the wobble, not the run.
+    const long = this.pace?.runs === 1, soonest = run - this.runsDone < 2 ? 0 : this.pace ? ((long ? 0.4 : 0.7) * gapMs(this.pace, b.level)) / this.pace.runs : 900;
     // If he was early he is standing at the pod with a hand on it, so count from the beep he leaves on.
-    const left = this.pace && this.runsDone >= this.owed(this.beep - 1) ? Math.max(this.lastRunAt, this.dueAt(this.beep - 1)) : this.lastRunAt;
+    const left = this.pace && !long && this.runsDone >= this.owed(this.beep - 1) ? Math.max(this.lastRunAt, this.dueAt(this.beep - 1)) : this.lastRunAt;
     const wait = left + soonest - performance.now();
     if (soonest && wait > 0) { this.schedule(() => this.lightEnd(), wait + 5); return this.emit(); }
     this.lightPod(pod, b.late ? 'amber' : 'green', 'target', true);

@@ -98,10 +98,11 @@ test('start, outwards, home: each marker lights as he should be passing it, and 
   manager.simulateTap(id(3)); manager.simulateTap(id(3)); expect(s().bleep).toMatchObject({ step: 'next', left: 3 }); manager.simulateTap(id(1)); manager.simulateTap(id(4)); expect(s().bleep!.left).toBe(1); manager.simulateTap(id(2)); await wait(20);
   expect(s().bleep!.step).toBe('home'); expect(lit('green')).toEqual([3]); expect(lit('white')).toEqual([]); manager.simulateTap(id(2)); expect(s().phase).toBe('armed'); manager.simulateTap(id(3)); expect(s().phase).toBe('countdown');
   while (s().phase !== 'running') await wait(10); expect(s().bleep!.marks.map((x) => +x.toFixed(2))).toEqual([0.33, 0.67]);
-  const t0 = performance.now(), seen: [number, number][] = []; let was = 0, far = 0;
-  while (performance.now() - t0 < 8300) { const w = lit('white')[0] ?? 0; if (w && w !== was) seen.push([w, Math.round((performance.now() - t0) / 100) / 10]); was = w; for (const g of lit('green')) expect(g).toBe(3); far = Math.max(far, s().bleep!.pacer ?? 0); await wait(20); }
-  expect(far).toBeGreaterThan(0.97); expect(seen.map((x) => x[0])).toEqual([1, 4, 2, 4, 1]); [1.41, 2.82, 4.24, 5.65, 7.06].forEach((at, i) => expect(Math.abs(seen[i][1] - at)).toBeLessThan(0.15));
-  manager.simulateTap(id(2)); expect(s().hitCount).toBe(0); manager.simulateTap(id(3)); expect(s().hitCount).toBe(1); await wait(600); expect(s().bleep).toMatchObject({ late: 0, shuttle: 2 }); await runner.stop();
+  // The line is 3, 1, 4, 2 and a run is 4.24 seconds. Each snapshot is between two of the pace's steps.
+  const t0 = performance.now(), look = async (sec: number) => { await wait(Math.max(0, t0 + sec * 1000 - performance.now())); return [3, 1, 4, 2].map((n) => ({ green: 'g', blue: 'b' })[manager.getPods().find((p) => p.slot === n)!.activeColorId as string] ?? '.').join(''); };
+  expect(await look(0.2)).toBe('gggg'); expect(await look(1.2)).toBe('gggg'); expect(await look(1.6)).toBe('gbgg'); expect(await look(3)).toBe('gbbg'); expect(await look(4.2)).toBe('gbbg'); expect(s().bleep!.pacer!).toBeGreaterThan(0.95); expect(await look(4.4)).toBe('gbbb');
+  expect(await look(5.2)).toBe('gbb.'); expect(await look(5.8)).toBe('gb..'); expect(await look(7.3)).toBe('g...');
+  manager.simulateTap(id(2)); expect(s().hitCount).toBe(0); manager.simulateTap(id(3)); expect(s().hitCount).toBe(1); expect(await look(8.2)).toBe('....'); expect(await look(8.7)).toBe('gggg'); await wait(200); expect(s().bleep).toMatchObject({ late: 0, shuttle: 2 }); await runner.stop();
   // Going again remembers where they stand, until he says they have moved or puts out a different number.
   await runner.start({ ...base, soundEnabled: false, room: 10 }); expect(s().bleep!.step).toBe('home'); expect(lit('green')).toEqual([3]); runner.layOut(); expect(s().bleep!.step).toBe('first'); await runner.stop();
   await runner.start({ ...base, soundEnabled: false, room: 10, use: 2 }); manager.simulateTap(id(1)); manager.simulateTap(id(4)); await wait(20); expect(s().bleep!.step).toBe('home'); await runner.stop();
@@ -115,4 +116,11 @@ test('laying out: a marker dropping is skipped, and his own pod dropping starts 
 test('two pods: the marker dropping mid run changes nothing', async () => {
   const g = await game(2, { room: 10, both: false }, [1]); while (g.s().phase !== 'running') await wait(10); await g.manager.disconnectPod(g.id(2)); await wait(6000); expect(g.target()!.slot).toBe(1); g.manager.simulateTap(g.id(1)); await wait(3000);
   expect(g.s().phase).toBe('running'); expect(g.s().bleep!.late).toBe(0); await g.runner.stop(true); expect(g.s().finishedSession!.bleep).toMatchObject({ made: 1, wall: true });
+});
+test('a hand still on his own pod as he sets off is not a run', async () => {
+  const g = await game(4, { room: 10, both: false }, [1, 2, 3, 4]); while (g.s().phase !== 'running') await wait(10); await wait(300); expect(g.target()).toBeTruthy(); g.manager.simulateTap(g.id(1)); await wait(1000); g.manager.simulateTap(g.id(1)); expect(g.s().hitCount).toBe(0); await wait(5000); g.manager.simulateTap(g.id(1)); expect(g.s().hitCount).toBe(1); await g.runner.stop();
+});
+test('four runs a beep in 5 metres: the lights go out and back twice', async () => {
+  const g = await game(3, { room: 5, both: false }, [1, 2, 3]); while (g.s().phase !== 'running') await wait(10); const t0 = performance.now(), look = async (sec: number) => { await wait(t0 + sec * 1000 - performance.now()); return [2, 3].map((n) => g.manager.getPods().find((p) => p.slot === n)!.activeColorId ?? '-').join(' '); };
+  expect(await look(0.5)).toBe('green green'); expect(await look(1.5)).toBe('blue green'); expect(await look(2.3)).toBe('blue blue'); expect(await look(3.9)).toBe('- -'); expect(await look(4.6)).toBe('green green'); expect(await look(6.6)).toBe('blue blue'); expect(await look(8.2)).toBe('- -'); await g.runner.stop();
 });
