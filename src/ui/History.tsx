@@ -10,8 +10,8 @@ const skin = (s: SessionRecord) => { const c = coverFor(s); return { '--ground':
 const runsWord = (n: number) => `${n} ${n === 1 ? 'run' : 'runs'}`;
 
 /** Two questions: am I getting faster, and who holds the record. Then every run, as a picture. */
-export function HistoryPage({ sessions, people, first, changed, head }: { sessions: SessionRecord[]; people: AthleteProfile[]; first: string; changed: () => void; head: ReactNode }) {
-  const [who, setWho] = useState(people.length > 1 ? '' : first), [open, setOpen] = useState(''), [more, setMore] = useState(12);
+export function HistoryPage({ sessions, people, first, who0, changed, head }: { who0?: string; sessions: SessionRecord[]; people: AthleteProfile[]; first: string; changed: () => void; head: ReactNode }) {
+  const [who, setWho] = useState(who0 || (people.length > 1 ? '' : first)), [open, setOpen] = useState(''), [more, setMore] = useState(12);
   const wall = sessions.filter((s) => !who || s.athleteId === who || s.with?.includes(who)), w = week(wall), name = people.find((p) => p.id === who)?.name ?? '';
   // Practising on the screen is not the same game, so it only counts when there is nothing real yet.
   const real = sessions.filter((s) => s.transportKind !== 'virtual'), fair = real.length ? real : sessions;

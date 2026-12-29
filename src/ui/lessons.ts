@@ -52,6 +52,9 @@ export function lesson(d: DrillConfig): Lesson {
     case 'quiz_buzzer': return { pods: [[60, 175], [150, 175], [240, 175]], moments: [
       { cap: 'Everyone gets a pod.', lit: { 0: C, 1: A, 2: G }, hands: [[60, 265], [150, 265], [240, 265]], ms: 1500 }, { cap: 'You ask a question out loud.', word: '7 x 8?', lit: { 0: C, 1: A, 2: G }, hands: [[60, 265], [150, 265], [240, 265]], ms: 1700 },
       { cap: 'First to hit answers.', lit: { 1: A }, hands: [[60, 215], 1, [240, 225]], hit: [1], ms: 1500 }, { cap: 'Press Right or Wrong, and ask again.', lit: { 1: A }, hands: [[60, 265], [150, 265], [240, 265]], word: '56!', ms: 1900 }] };
+    case 'quiz_pods': { const P = { 0: '#6f8bff', 1: G, 2: A, 3: '#ff7fd0' }; return { pods: four, moments: [
+      { cap: 'It asks a question.', word: '7 x 8?', lit: P, hands: [from], ms: 1500 }, { cap: 'Each colour is an answer.', word: '7 x 8?', lit: P, hands: [from], ms: 1400 },
+      { cap: 'Run to the right one.', word: 'Green 56', lit: P, hands: [1], hit: [1], ms: 1300 }, { cap: 'Only right first time counts.', lit: { 1: G }, hands: [1], ms: 1500 }, { cap: 'The answers move every time.', word: '6 x 5?', lit: P, hands: [1], ms: 1500 }] }; }
     case 'hot_potato': return { pods: [[60, 100], [240, 100], [60, 215], [240, 215]], moments: [
       { cap: 'Share out the pods.', hands: [[25, 160], [275, 160]], ms: 1400 }, { cap: 'If yours lights, hit it to pass it on.', lit: { 0: A }, hands: [[25, 160], [275, 160]], ms: 1200 }, { lit: { 0: A }, hands: [0, [275, 160]], hit: [0], ms: 600 }, { lit: { 3: A }, hands: [[25, 160], 3], hit: [3], ms: 700 }, { cap: 'It ticks faster and faster.', lit: { 2: R }, hands: [2, [275, 160]], hit: [2], ms: 600 }, { lit: { 1: R }, hands: [[25, 160], [275, 160]], ms: 500 },
       { cap: 'Do not be holding it when it blows.', lit: { 0: R, 1: R, 2: R, 3: R }, hands: [[25, 160], [275, 160]], word: 'Boom!', ms: 2000 }] };

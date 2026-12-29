@@ -8,6 +8,7 @@ import {
   type HitRecord,
   type SessionRecord,
 } from '../domain/drills';
+import { ask, shuffle } from '../domain/quiz';
 import { audioCues } from './audio';
 
 export type RunnerPhase = 'idle' | 'armed' | 'countdown' | 'running' | 'resting' | 'finished';
@@ -42,7 +43,18 @@ export interface BuzzerWinner {
   reactionMs: number;
 }
 
+export interface LiveQuestion {
+  n: number;
+  text: string;
+  say: string;
+  silent?: boolean;
+  options: { podId: string; slot: number; colorId: PodColorId; text: string; right: boolean; out: boolean }[];
+  done: boolean;
+}
+
 export interface LiveSessionState {
+  /** Quiz pods: what is being asked, and which pod is which answer. */
+  question: LiveQuestion | null;
   phase: RunnerPhase;
   drill: DrillConfig | null;
   countdownValue: number;
@@ -85,7 +97,7 @@ export interface LiveSessionState {
 
 /** How many pods each game needs to still make sense. */
 const FEWEST: Partial<Record<DrillConfig['mode'], number>> = {
-  route: 2, color_hunt: 2, home_base: 2, memory_sequence: 2, versus_2p: 2, quiz_buzzer: 2, hot_potato: 2, tug_of_war: 2,
+  route: 2, color_hunt: 2, home_base: 2, memory_sequence: 2, versus_2p: 2, quiz_buzzer: 2, quiz_pods: 2, hot_potato: 2, tug_of_war: 2,
 };
 
 function makeHitId(): string {
@@ -136,6 +148,9 @@ export class DrillRunner {
   private hotPotatoEndPerfMs = 0;
   private hotPotatoPodId: string | null = null;
   private tugFrontier = 0;
+  private asked = new Set<string>();
+  private askedCount = 0;
+  private quizColour = new Map<string, PodColorId>();
 
   constructor(manager: PodManager) {
     this.manager = manager;
@@ -172,6 +187,9 @@ export class DrillRunner {
     this.timedSumMs = 0;
     this.timedCount = 0;
     this.routeAt = 0;
+    this.asked.clear();
+    this.quizColour.clear();
+    this.askedCount = 0;
     this.memorySequence = [];
     this.memoryInputIdx = 0;
     this.memoryMaxCompleted = 0;
@@ -304,6 +322,10 @@ export class DrillRunner {
           this.scheduleNext(() => this.spawnColorHuntWave());
         }
         break;
+      case 'quiz_pods':
+        // Its answer went with it, so ask something else. The number asked stays the same.
+        if (this.state.question && !this.state.question.done && this.state.question.options.some((o) => o.podId === id)) { this.askedCount--; return this.askQuestion(); }
+        break;
       case 'all_out':
         this.allOutRemaining.delete(id);
         if (this.allOutRemaining.size === 0) return this.completeRound();
@@ -421,6 +443,9 @@ export class DrillRunner {
       case 'quiz_buzzer':
         this.spawnQuizBuzzerRound();
         break;
+      case 'quiz_pods':
+        this.askQuestion();
+        break;
       case 'hot_potato':
         this.startHotPotatoFuse();
         break;
@@ -443,6 +468,7 @@ export class DrillRunner {
       drill.mode !== 'survival' &&
       drill.mode !== 'all_out' &&
       drill.mode !== 'quiz_buzzer' &&
+      drill.mode !== 'quiz_pods' &&
       drill.mode !== 'hot_potato' &&
       drill.mode !== 'tug_of_war'
     ) {
@@ -869,6 +895,52 @@ export class DrillRunner {
     this.emit();
   }
 
+  // Each pod keeps its colour for the whole game, so people learn where blue is. Only the answers move.
+  private askQuestion(): void {
+    const drill = this.state.drill;
+    if (!drill || this.state.phase !== 'running') return;
+    if (this.askedCount >= drill.targetHits) return this.completeRound();
+    this.askedCount++;
+    this.clearActiveCuesOnly();
+    void this.manager.turnOffAll();
+    const pods = this.manager.getPods().filter((p) => p.connected).slice(0, 4);
+    const q = ask(drill.quiz ?? { kind: 'times' }, this.asked);
+    this.asked.add(q.say);
+    const answers = shuffle([q.right, ...q.wrong.slice(0, pods.length - 1)]), seat = shuffle(pods).slice(0, answers.length).sort((a, b) => a.slot - b.slot);
+    for (const id of this.quizColour.keys()) if (!pods.some((p) => p.id === id)) this.quizColour.delete(id);
+    for (const p of pods) if (!this.quizColour.has(p.id)) this.quizColour.set(p.id, drill.targetColors.find((c) => ![...this.quizColour.values()].includes(c)) ?? 'white');
+    this.state.question = { n: this.askedCount, text: q.text, say: q.say, silent: q.silent, done: false, options: seat.map((p, i) => ({ podId: p.id, slot: p.slot, colorId: this.quizColour.get(p.id)!, text: answers[i], right: answers[i] === q.right, out: false })) };
+    seat.forEach((p) => this.lightPod(p, this.quizColour.get(p.id)!, 'target', false));
+    this.emit();
+  }
+
+  private answer(pod: PodState, reactionMs: number, hardwareTimed: boolean): void {
+    const drill = this.state.drill, q = this.state.question;
+    if (!drill || !q || q.done) return;
+    const o = q.options.find((x) => x.podId === pod.id);
+    if (!o || o.out) return;
+    this.activeCues.delete(pod.id);
+    if (!o.right) {
+      this.state.question = { ...q, options: q.options.map((x) => (x === o ? { ...x, out: true } : x)) };
+      audioCues.error(drill.soundEnabled);
+      void this.manager.setColor(pod.id, POD_COLORS.red.rgb, 'red', false);
+      this.schedule(() => { if (this.state.question?.n === q.n && !this.state.question.done) void this.manager.turnOff(pod.id); }, 500);
+      return this.recordOutcome(pod, o.colorId, 'false_tap', reactionMs, hardwareTimed);
+    }
+    this.state.question = { ...q, done: true };
+    this.clearActiveCuesOnly();
+    for (const x of q.options) if (x !== o) void this.manager.turnOff(x.podId);
+    void this.manager.setColor(pod.id, POD_COLORS.green.rgb, 'green', false);
+    audioCues.hit(drill.soundEnabled, this.state.streak + 1);
+    this.schedule(() => this.askQuestion(), 1300);
+    // Only right first time scores.
+    if (q.options.some((x) => x.out)) this.emit(); else this.recordOutcome(pod, o.colorId, 'hit', reactionMs, hardwareTimed);
+  }
+
+  skipQuestion(): void {
+    if (this.state.drill?.mode === 'quiz_pods' && this.state.phase === 'running' && !this.state.question?.done) this.askQuestion();
+  }
+
   private startHotPotatoFuse(): void {
     const drill = this.state.drill;
     if (!drill || this.state.phase !== 'running') return;
@@ -1124,6 +1196,8 @@ export class DrillRunner {
       ? hwMs
       : Math.max(1, Math.round(ev.receivedAtMs - cue.litAtMs));
 
+    if (drill.mode === 'quiz_pods') return this.answer(pod, reactionMs, hardwareTimed);
+
     if (cue.role === 'distractor') {
       if (cue.timeoutId) clearTimeout(cue.timeoutId);
       this.activeCues.delete(ev.podId);
@@ -1332,6 +1406,7 @@ export class DrillRunner {
 
   private emptyState(): LiveSessionState {
     return {
+      question: null,
       phase: 'idle',
       drill: null,
       countdownValue: 3,

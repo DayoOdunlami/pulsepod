@@ -11,5 +11,8 @@
 - The caller speaks at moments: start, ten seconds, a lost life, a winner, the result. Never a running commentary.
 - Motion explains or it goes. Pods light, a hand moves, a ring marks a hit. Nothing moves while you are only browsing.
 - Four labelled tabs: Train, Games, History, Players. Pods are a count in the top corner, because they are a status, not a place. Go stays on the poster.
+- Train and Games open on a grid of every game, last played on top. A poster is where you land after choosing, never a list you must swipe through to see what exists.
+- Nothing is hidden for lack of pods or people. It says what it needs.
+- Fair play scores people against their own usual, where 100 is usual. It says so in words, and waits until everyone has one.
 - History answers two questions: am I getting better, and who holds the record. No pie charts.
 - Not doing: dashboards, glows, badges, streaks, confetti.

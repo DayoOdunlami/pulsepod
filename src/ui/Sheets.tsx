@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
 import { podManager } from '../ble/PodManager';
@@ -10,16 +10,17 @@ import { saveCopy } from './backup';
 import { layoutSpanMetres, RoomMap, type Layout } from '../measure';
 import { roomNow, standIn } from './room';
 import { FamilyCode } from './FamilyCode';
-import { coverFor, coverOf, facts } from './covers';
+import { quizName, readOwn, usable, type Quiz } from '../domain/quiz';
+import { coverOf } from './covers';
 import { Floor } from './Floor';
 import { HitCheck } from './HitCheck';
 import { keep, mute, say, settings, type Look } from './settings';
 import { check, install, NATIVE_VERSION, VERSION, type Update } from './updates';
 
-export function Sheet({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+export function Sheet({ title, close, children, tall }: { tall?: boolean; title: string; close: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { ref.current?.focus(); }, []);
-  return <div className="veil" onClick={(e) => e.target === e.currentTarget && close()}><div className="sheet" role="dialog" aria-label={title} tabIndex={-1} ref={ref} onKeyDown={(e) => e.key === 'Escape' && close()}><header><h2>{title}</h2><button className="line" onClick={close}>Done</button></header>{children}</div></div>;
+  useEffect(() => { if (!ref.current?.contains(document.activeElement)) ref.current?.focus(); }, []);
+  return <div className="veil" onClick={(e) => e.target === e.currentTarget && close()}><div className="sheet" data-tall={tall || undefined} role="dialog" aria-label={title} tabIndex={-1} ref={ref} onKeyDown={(e) => e.key === 'Escape' && close()}><header><h2>{title}</h2><button className="line" onClick={close}>Done</button></header>{children}</div></div>;
 }
 export const Pick = <T,>({ label, now, options, set }: { label: string; now: T; options: [T, string][]; set: (v: T) => void }) => (
   <fieldset><legend>{label}</legend><div className="picks">{options.map(([v, t]) => <button key={t} aria-pressed={v === now} onClick={() => set(v)}>{t}</button>)}</div></fieldset>);
@@ -29,7 +30,13 @@ async function sendLog() {
   try { if (Capacitor.isNativePlatform()) await Share.share({ title: 'Lumo pod log', text }); else await navigator.clipboard.writeText(text); } catch { /* he closed the share sheet */ }
 }
 
-export const Fold = ({ name, now, open, children }: { name: string; now: string; open?: boolean; children: ReactNode }) => <details className="fold" open={open}><summary><b>{name}</b><span>{now}</span></summary>{children}</details>;
+/** Search can point at one folded section, which then opens and comes into view. */
+export const FoldAt = createContext('');
+export function Fold({ name, now, open, children }: { name: string; now: string; open?: boolean; children: ReactNode }) {
+  const at = useContext(FoldAt) === name, ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => { if (at && ref.current) { ref.current.open = true; ref.current.scrollIntoView({ block: 'start' }); } }, [at]);
+  return <details className="fold" ref={ref} open={open || at || undefined}><summary><b>{name}</b><span>{now}</span></summary>{children}</details>;
+}
 
 function Rooms({ pods, measure, redraw, pretend }: { pods: PodState[]; measure: (r: 'new' | Layout) => void; redraw: () => void; pretend: boolean }) {
   const rooms = loadLayouts(), here = roomNow(), fits = (l: Layout) => pods.every((p) => l.pods.some((q) => q.id === p.id));
@@ -76,7 +83,7 @@ export function PodsSheet({ pods, link, measure, redraw, close }: { measure: (r:
       {!virtual && podManager.missing().length > 0 && <ul className="rows">{podManager.missing().map((id) => <li key={id}><b aria-hidden="true">?</b><span>Asleep. Hit it to wake it.</span><button className="text" onClick={() => { void podManager.forgetPod(id); redraw(); }}>Forget</button></li>)}</ul>}
       {pods.length > 1 && <Fold name="The room" now={roomNow()?.name ?? 'Not measured'} open={!!roomNow()}><Rooms pods={pods} measure={measure} redraw={redraw} pretend={native && virtual} /></Fold>}
       {pods.length > 0 && <Fold name="Brightness" now={{ 0.35: 'Night', 0.7: 'Indoors', 1: 'Sunshine' }[bright] ?? ''}><Pick label="How bright?" now={bright} options={[[0.35, 'Night'], [0.7, 'Indoors'], [1, 'Sunshine']]} set={(v) => { podManager.setBrightness(v); setBright(v); pods.forEach((p) => flash(p.id)); }} /></Fold>}
-      {pods.length > 0 && !(native && virtual) && <Fold name="Hit check" now="Soft or hard"><HitCheck pods={pods} />{!virtual && <button className="text" onClick={() => void sendLog()}>Send the pod log</button>}</Fold>}
+      {pods.length > 0 && !(native && virtual) && <Fold name="Hit check" now="What a pod can feel"><HitCheck pods={pods} />{!virtual && <button className="text" onClick={() => void sendLog()}>Send the pod log</button>}</Fold>}
       {native && <button className="text" onClick={() => { void podManager.setTransportKind(virtual ? 'capacitor' : 'virtual'); }}>{virtual ? 'Use real pods' : 'Practise with pretend pods'}</button>}
     </Sheet>);
 }
@@ -105,6 +112,8 @@ export function PlayersPage({ all, here, setAll, setHere, restored, found, redra
       {!settings.mute && <><Pick label="Caller" now={settings.voice} options={[[true, 'Speaks'], [false, 'Quiet']]} set={(voice) => { keep({ voice }); redraw(); if (voice) say('Hello'); }} />
         <Pick label="Beeps" now={settings.sound} options={[[true, 'On'], [false, 'Off']]} set={(sound) => { keep({ sound }); redraw(); }} /></>}
       <Pick label="Colours" now={settings.look} options={[['posters', 'Posters'], ['night', 'Night'], ['day', 'Day']] as [Look, string][]} set={(look) => { keep({ look }); redraw(); }} />
+      <Pick label="Fair play" now={settings.fair} options={[[true, 'On'], [false, 'Off']]} set={(fair) => { keep({ fair }); redraw(); }} />
+      <p>Everyone is scored against their own usual, so children can beat grown ups. It starts once each person has played a game three times.</p>
           <button className="line wide" onClick={pods}>Pod settings</button></Fold>
         <Fold name="Other devices" now="Family code"><FamilyCode /></Fold>
         <Fold name="Keep a copy" now="Save or bring back">
@@ -133,12 +142,21 @@ export function RulesSheet({ drill, pods, onHit, set, setOnHit, saved, close }: 
       {m === 'speed_reflex' && <Pick label="Light goes out" now={drill.transition === 'hit' ? 0 : drill.lightTimeoutMs} options={[[0, 'When hit'], [1500, 'After 1.5s'], [3000, 'After 3s']]} set={(v) => p(v ? { transition: 'hit_or_timeout', lightTimeoutMs: v } : { transition: 'hit' })} />}
       {['speed_reflex', 'route', 'go_no_go'].includes(m) && <Pick label="Pause before the next" now={drill.delayMaxMs} options={[[0, 'None'], [420, 'Short'], [2000, 'Surprise me']]} set={(v) => p({ delayMinMs: v ? 120 : 0, delayMaxMs: v })} />}
       {m === 'go_no_go' && <Pick label="How many reds?" now={drill.distractorChance} options={[[0.2, 'Few'], [0.35, 'Some'], [0.55, 'Lots']]} set={(distractorChance) => p({ distractorChance })} />}
+      {m === 'quiz_pods' && <QuizRules quiz={drill.quiz ?? { kind: 'times' }} set={(quiz) => p({ quiz })} />}
+      {m === 'quiz_pods' && <Pick label="How many questions?" now={drill.targetHits} options={[[5, '5'], [10, '10'], [20, '20']]} set={(targetHits) => p({ targetHits })} />}
       {m === 'survival' && <Pick label="Starting pace" now={drill.lightTimeoutMs} options={[[3000, 'Gentle'], [1900, 'Quick'], [1300, 'Brutal']]} set={(lightTimeoutMs) => p({ lightTimeoutMs })} />}
       {!['hot_cold_radar', 'quiz_buzzer'].includes(m) && <Pick label="Start" now={onHit} options={[[false, 'Three, two, one'], [true, 'When a pod is hit']]} set={setOnHit} />}
       <form onSubmit={(e) => { e.preventDefault(); const n = String(new FormData(e.currentTarget).get('n')).trim(); if (!n) return; const d = { ...drill, id: drill.isCustom ? drill.id : `custom-${Date.now().toString(36)}`, name: n, isCustom: true }; saveCustomDrill(d); saved(d); }}><input name="n" maxLength={18} defaultValue={drill.isCustom ? drill.name : ''} placeholder="Name it to keep it" aria-label="Name it to keep it" autoComplete="off" /><button className="line">Save</button></form>
     </Sheet>);
 }
 
-export function AllSheet({ title, drills, now, go, close }: { title: string; drills: DrillConfig[]; now: string; go: (d: DrillConfig) => void; close: () => void }) {
-  return <Sheet title={title} close={close}><div className="grid">{drills.map((d) => { const c = coverOf(d); return <button key={d.id} aria-current={d.id === now || undefined} style={{ '--ground': c.bg, '--ink': c.ink, '--pop': c.pop } as React.CSSProperties} onClick={() => go(d)}><svg viewBox="-10 -10 320 320" aria-hidden="true">{c.art}</svg><b>{c.name}</b><span>{facts(d)}</span></button>; })}</div></Sheet>;
+function QuizRules({ quiz, set }: { quiz: Quiz; set: (q: Quiz) => void }) {
+  const tables = quiz.tables ?? [2, 5, 10], [text, setText] = useState((quiz.own ?? []).map((x) => `${x.q} = ${x.a}`).join('\n')), own = readOwn(text);
+  return <>
+    <Pick<Quiz['kind']> label="Ask about" now={quiz.kind} options={[['times', 'Times tables'], ['sums', 'Adding and taking away'], ['spelling', 'Spelling'], ['own', 'Our own']]} set={(kind) => set({ ...quiz, kind: kind as Quiz['kind'] })} />
+    {quiz.kind === 'times' && <fieldset><legend>Which tables?</legend><div className="picks">{Array.from({ length: 11 }, (_, i) => i + 2).map((n) => <button key={n} aria-pressed={tables.includes(n)} onClick={() => { const next = tables.includes(n) ? tables.filter((x) => x !== n) : [...tables, n].sort((a, b) => a - b); if (next.length) set({ ...quiz, tables: next }); }}>{n}</button>)}</div></fieldset>}
+    {quiz.kind === 'sums' && <Pick label="Up to" now={quiz.top ?? 20} options={[[10, '10'], [20, '20'], [50, '50'], [100, '100']]} set={(top) => set({ ...quiz, top })} />}
+    {quiz.kind === 'spelling' && <><Pick label="Which words?" now={!!quiz.hard} options={[[false, 'Everyday'], [true, 'Harder']]} set={(hard) => set({ ...quiz, hard })} /><p>It says the word. Look at the phone to see the spellings.</p></>}
+    {quiz.kind === 'own' && <><label><b>One on each line, with an equals sign</b><textarea rows={5} value={text} placeholder={'Capital of France = Paris\nCapital of Spain = Madrid'} onChange={(e) => { setText(e.target.value); set({ ...quiz, own: readOwn(e.target.value) }); }} /></label><p className={usable(own) ? 'good' : ''}>{usable(own) ? `${own.length} questions. Name it below to keep it. The wrong answers come from your other lines.` : 'Add at least two with different answers. Until then it asks times tables.'}</p></>}
+    <p>Now asking: {quizName(quiz)}.</p></>;
 }

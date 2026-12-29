@@ -1,4 +1,5 @@
 import type { PodColorId } from '../ble/protocol';
+import type { Quiz } from './quiz';
 
 export type DrillWorld = 'train' | 'play';
 
@@ -12,6 +13,7 @@ export type DrillMode =
   | 'survival'
   | 'all_out'
   | 'quiz_buzzer'
+  | 'quiz_pods'
   | 'hot_potato'
   | 'tug_of_war'
   | 'hot_cold_radar'
@@ -24,6 +26,8 @@ export interface DrillConfig {
   id: string;
   /** route mode: pod slots in the order they light */
   route?: number[];
+  /** What quiz pods ask about. */
+  quiz?: Quiz;
   /** The gap between rounds is hard work, not rest. */
   work?: boolean;
   name: string;
@@ -135,6 +139,7 @@ export function getDrillWorld(drill: Pick<DrillConfig, 'world' | 'mode'>): Drill
   if (
     drill.mode === 'hot_cold_radar' ||
     drill.mode === 'quiz_buzzer' ||
+    drill.mode === 'quiz_pods' ||
     drill.mode === 'hot_potato' ||
     drill.mode === 'tug_of_war' ||
     drill.mode === 'versus_2p' ||
@@ -183,6 +188,7 @@ export const MODE_LABELS: Record<DrillMode, { label: string; summary: string; wo
     summary: 'Every player gets a coloured pod. First smack locks out everyone else!',
     world: 'play',
   },
+  quiz_pods: { label: 'Quiz pods', summary: 'Lumo asks. Each pod is an answer.', world: 'play' },
   hot_potato: {
     label: 'Hot Potato',
     summary: 'Hidden fuse ticks faster and faster — tap to pass before it blows!',
@@ -211,6 +217,12 @@ export const MODE_LABELS: Record<DrillMode, { label: string; summary: string; wo
 };
 
 export const PRESET_DRILLS: DrillConfig[] = [
+  {
+    id: 'preset-quiz-pods', name: 'Quiz pods', subtitle: 'Lumo asks, each pod is an answer', world: 'play', mode: 'quiz_pods', isCustom: false, quiz: { kind: 'times', tables: [2, 5, 10] },
+    minPods: 2, targetColors: ['blue', 'green', 'amber', 'magenta'], distractorColor: 'red', distractorChance: 0, player2Color: 'amber',
+    simultaneousLights: 4, transition: 'hit', lightTimeoutMs: 60000, delayMinMs: 0, delayMaxMs: 0,
+    endCondition: 'hits', durationSec: 120, targetHits: 10, rounds: 1, restSec: 10, soundEnabled: true, voiceEnabled: false,
+  },
   {
     id: 'preset-fresh-tired', name: 'Fresh, then tired', subtitle: 'Lights, hard work, lights again', mode: 'speed_reflex', work: true, isCustom: false,
     minPods: 1, targetColors: ['green'], distractorColor: 'red', distractorChance: 0, player2Color: 'amber',

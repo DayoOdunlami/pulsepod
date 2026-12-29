@@ -94,3 +94,19 @@ test('order set by hitting pods is kept in one place', async () => {
   const ids = manager.getPods().map((p) => p.id); manager.reorderPods([ids[2], ids[0], ids[1]]);
   expect(manager.getPods().map((p) => [p.id, p.slot, p.name])).toEqual([[ids[2], 1, 'Pod 1'], [ids[0], 2, 'Pod 2'], [ids[1], 3, 'Pod 3']]);
 });
+
+test('quiz pods: a wrong pod goes out, only right first time scores, and it ends after ten', async () => {
+  const { manager, runner } = await game('quiz_pods', 4);
+  for (let i = 1; i <= 10; i++) {
+    const q = runner.getState().question!; expect(q.n).toBe(i); expect(q.options.filter((o) => o.right)).toHaveLength(1); expect(new Set(q.options.map((o) => o.colorId)).size).toBe(4);
+    if (i % 2) { manager.simulateTap(q.options.find((o) => !o.right)!.podId); await wait(600); }
+    manager.simulateTap(q.options.find((o) => o.right)!.podId); manager.simulateTap(q.options.find((o) => o.right)!.podId); await wait(1400);
+  }
+  const s = runner.getState().finishedSession!; expect(s.stats.totalHits).toBe(5); expect(s.stats.totalFalseTaps).toBe(5);
+});
+test('quiz pods: six pods still give four colours, and a dropped answer brings a new question', async () => {
+  const { manager, runner } = await game('quiz_pods', 6);
+  const q = runner.getState().question!; expect(new Set(q.options.map((o) => o.colorId)).size).toBe(q.options.length);
+  await manager.disconnectPod(q.options[1].podId); await wait(100);
+  const now = runner.getState().question!; expect(now.n).toBe(1); expect(now.options.every((o) => o.podId !== q.options[1].podId)).toBe(true); expect(new Set(now.options.map((o) => o.colorId)).size).toBe(now.options.length); await runner.stop();
+});

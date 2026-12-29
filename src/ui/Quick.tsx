@@ -21,3 +21,6 @@ const ICONS: Record<Tab, ReactNode> = {
 export function Tabs({ now, go, fresh }: { now: Tab; go: (t: Tab) => void; fresh: boolean }) {
   return <nav className="tabs" aria-label="Main">{(Object.keys(ICONS) as Tab[]).map((t) => <button key={t} aria-current={t === now ? 'page' : undefined} data-new={(fresh && t === 'Players') || undefined} onClick={() => go(t)}><svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[t]}</svg>{t}</button>)}</nav>;
 }
+export function SearchButton({ open }: { open: () => void }) {
+  return <button className="quick" aria-label="Search" onClick={open}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21" /></svg></button>;
+}

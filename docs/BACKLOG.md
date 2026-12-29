@@ -6,13 +6,15 @@ A place to put ideas down so they stop going round. Nothing here is promised. Ea
 
 Games survive a dropped pod. In app updates. Safe history and a copy you can keep. Progress on every run. Fresh against tired. Proper winners. How it plays. Family code. Measure the room, which still needs its first try in a real room.
 
-## Next, chosen by Dayo on 28 December
+## Built, 29 December
 
-1. **Grid front page** for Train and Games, last game on top with its own Go. Sort (standard, most played by whoever is playing, not played lately). Filter by number of players. Search across games, people and settings, from every tab.
-2. **Fair play.** Score each person against their own usual speed, so children can beat Dad.
-3. **Sessions.** Several games with one overall winner, or a workout that runs itself.
-4. **Pick for us.** One button chooses a game for who is playing and how many pods are in.
-5. **Quiz pods.** Lumo asks, each pod is an answer. Times tables and spellings as a running game.
+Grid front page with sort, filter and search. Fair play. Sessions and workouts, and make your own. Pick for us. Quiz pods. Hit check for other moves.
+
+Left for later, on purpose:
+
+- Fair play covers games played in turns. Head to head and Tug of war still go on raw hits, so a head start for small children is the next step.
+- Sessions you make stay on that device. They don't sync through the family code yet.
+- Quiz pods: two people racing for the same answer, and reading ages for the spelling lists.
 
 What the pods can and can't do is in `PODS.md`.
 
