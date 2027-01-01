@@ -333,4 +333,4 @@ li:not([data-in]) .person > span { opacity: .75; }
 
 .hunt footer { flex-wrap: wrap; }
 .hunt footer .go { flex: 1 0 auto; }
-.hunt footer .hint { flex: 1 0 60%; min-height: 64px; font-size: 18px; }
+.hunt footer .flashit { flex: 1 0 60%; min-height: 64px; font-size: 18px; }
