@@ -24,3 +24,7 @@ One page. If a new game or screen breaks one of these, change the game, or chang
 ## Bleep test, how it is timed
 
 `src/domain/bleep.ts`. Level 1 is 8.5 km/h, then half a km/h more each level, and each level is as many beeps as fit closest to a minute. At 20 metres that is the published table: 237 shuttles over 21 levels. Smaller rooms keep the speeds and fit as many whole runs into about 20 metres as they can, so 10 metres is there and back. Only the start is tapped, because a tap at the turn costs time the real test doesn't. The first pod tapped when laying out is the start, the last is the turn, and any between are pacers. All green is go, blue is the pace going out, dark is the pace coming home, and his own pod turns amber when he is late. Anything but 20 metres is labelled an estimate. Late twice in a row ends it. There are 300 ms of grace, for the hand and for Bluetooth.
+
+## Hotter, colder, how it scores
+
+`src/domain/hunt.ts`. A pod is worth three points, less one for each hint, never below one. Most points wins, and a tie goes to the quicker. Find any leads to the nearest pod, and only leaves it for one that has been at least 6 dB stronger for three looks in a row. Pods nobody found light up at the end, so they can be collected.

@@ -1,4 +1,5 @@
 import type { BleepResult } from './bleep';
+import type { HuntResult } from './hunt';
 import type { PodColorId } from '../ble/protocol';
 import type { Age } from './questions';
 import type { Quiz } from './quiz';
@@ -32,7 +33,7 @@ export interface DrillConfig {
   route?: number[];
   /** Bleep test: metres from end to end, or 0 to just run. Left out, it is whatever the room is known to be. */
   room?: number;
-  /** Bleep test: how many pods are out. The first is his start, the last is where he turns, and any between are pacers. */
+  /** Hotter, colder: how many pods to hide. Bleep test: how many pods are out. The first is his start, the last is where he turns, and any between are pacers. */
   use?: number;
   /** Bleep test: the far end is his to tap too. Nothing offers this now, because the tap costs time the real test doesn't. */
   both?: boolean;
@@ -46,6 +47,12 @@ export interface DrillConfig {
   misses?: number;
   /** Hotter, colder: a hidden pod lights up as you get close. */
   glow?: boolean;
+  /** Hotter, colder: the phone picks which pod to find. Left out, any of them counts and it leads to the nearest. */
+  oneByOne?: boolean;
+  /** Hotter, colder: seconds to find as many as you can, or 0 for as long as it takes. */
+  limit?: number;
+  /** Hotter, colder: one go each, and the most points wins. Left out, everyone hunts together. */
+  turns?: boolean;
   /** Hot potato's lights: blue to red as the fuse burns, the colour of whoever's pod it is, or one colour with no warning at all. */
   potato?: 'heat' | 'own' | 'blind';
   /** What quiz pods ask about. */
@@ -159,6 +166,7 @@ export interface SessionRecord {
   /** Players passed it round until one was left, so there is no single score. */
   knockout?: boolean;
   bleep?: BleepResult;
+  hunt?: HuntResult;
   /** Who was in this game together and who won it, so there can be a running score. */
   match?: { who: string[]; won: string[] };
   transportKind: 'capacitor' | 'web-bluetooth' | 'virtual';

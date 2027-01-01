@@ -64,4 +64,4 @@ const what = (q: Quiz) => (q.kind === 'mix' || q.kind === 'know' ? `${q.kind ===
 export const quizName = (q: Quiz) => `${what(q)}${q.together ? ', all together' : ''}`;
 export const quizKey = (q: Quiz) => `${q.kind}${q.kind === 'mix' || q.kind === 'know' ? q.age ?? '' : q.kind === 'times' ? (q.tables ?? []).join('.') : q.kind === 'sums' ? q.top ?? 20 : q.kind === 'spelling' ? (q.hard ? 'h' : 'e') : q.own?.length ?? 0}${q.together ? 'T' : ''}`;
 /** One score for everyone who played, not one each. */
-export const shared = (s: { mode: string; drillId: string }) => s.mode === 'hot_cold_radar' || (s.mode === 'quiz_pods' && s.drillId.endsWith('T'));
+export const shared = (s: { mode: string; drillId: string }) => (s.mode === 'hot_cold_radar' && !s.drillId.endsWith('V')) || (s.mode === 'quiz_pods' && s.drillId.endsWith('T'));

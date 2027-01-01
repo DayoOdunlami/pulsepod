@@ -330,3 +330,7 @@ li:not([data-in]) .person > span { opacity: .75; }
 .result { overflow-y: auto; }
 .result > * { flex-shrink: 0; }
 .result > .picture { flex-shrink: 1; min-height: 120px; }
+
+.hunt footer { flex-wrap: wrap; }
+.hunt footer .go { flex: 1 0 auto; }
+.hunt footer .hint { flex: 1 0 60%; min-height: 64px; font-size: 18px; }

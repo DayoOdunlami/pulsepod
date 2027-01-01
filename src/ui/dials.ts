@@ -1,5 +1,6 @@
 import type { DrillConfig } from '../domain/drills';
 import { runsPerBeep } from '../domain/bleep';
+import { hiding } from '../domain/hunt';
 import { laneOf, measuredLane, usingOf } from './room';
 import { settings } from './settings';
 import { isKnockout } from '../domain/sides';
@@ -37,7 +38,14 @@ export function dials(d: DrillConfig, people: number, pods: number): Dial[] {
     add('count', 'Questions', d.targetHits, nums(5, 10, 20), (targetHits) => ({ targetHits }));
   }
   if (m === 'hot_potato') add<NonNullable<DrillConfig['potato']>>('lights', 'Lights', d.potato ?? 'heat', [['heat', 'Heats up'], ['own', 'Your own colours'], ['blind', 'No warning']], (potato) => ({ potato }), d.potato === 'own' ? 'Each pod lights in the colour of whoever looks after it. Listen for the ticking to speed up.' : d.potato === 'blind' ? 'One colour and a steady tick. The first you know is the flash.' : 'Blue, then amber, then red as it gets close to blowing.');
-  if (m === 'hot_cold_radar') add('lights', 'Hidden pods', !!d.glow, [[false, 'Stay dark'], [true, 'Light up']], (glow) => ({ glow }), d.glow ? 'The pod you are after glows: dim blue when you are far, bright red when you are close.' : 'No lights, so only the phone helps. Stuck? Press Give us a flash.');
+  if (m === 'hot_cold_radar') {
+    const n = hiding(d, pods || settings.have);
+    if (pods !== 1) add('use', 'Hide', n, nums(...Array.from({ length: pods || settings.have || 4 }, (_, i) => i + 1)), (use) => ({ use }), 'How many pods to hide. The ones to hide light up when you press Go.');
+    add('find', 'Find', !!d.oneByOne, [[false, 'Any'], [true, 'One by one']], (oneByOne) => ({ oneByOne }), d.oneByOne ? 'The phone picks one and leads you to it. No other pod counts until you find it.' : 'The phone leads you to the nearest one. Any pod you find counts.');
+    add('limit', 'Time', d.limit ?? 0, [[0, 'No limit'], ...secs(60, 120, 180, 300)], (limit) => ({ limit }), d.limit ? 'Find as many as you can. Most points wins.' : 'Take as long as you like. Fewest hints, then fastest.');
+    if (people > 1) add('how', 'You play', !!d.turns, [[false, 'All together'], [true, 'In turns']], (turns) => ({ turns }), d.turns ? 'One go each, and the most points wins. Hide them again between goes.' : 'One phone, one team, one score.');
+    add('lights', 'Hidden pods', !!d.glow, [[false, 'Stay dark'], [true, 'Light up']], (glow) => ({ glow }), d.glow ? 'The pod you are near glows: dim blue when you are far, bright red when you are close. There are no hints, as you can see it.' : 'Stuck? Press Hint and it flashes. A pod is worth three points, and each hint takes one off, down to one.');
+  }
   if (m === 'go_no_go') add('reds', 'Reds', d.distractorChance, [[0.2, 'Few'], [0.35, 'Some'], [0.55, 'Lots']], (distractorChance) => ({ distractorChance }));
   if (m === 'survival') add('pace', 'Starting pace', d.lightTimeoutMs, [[3000, 'Gentle'], [1900, 'Quick'], [1300, 'Brutal']], (lightTimeoutMs) => ({ lightTimeoutMs }));
   if (d.work) { add('work', 'Work for', d.restSec, secs(30, 60, 90, 120), (restSec) => ({ restSec }), 'Do whatever work you like between rounds: row, burpees, sled. The first round is you fresh.'); add('lit', 'Lights for', d.durationSec, secs(15, 20, 30), (durationSec) => ({ durationSec })); }

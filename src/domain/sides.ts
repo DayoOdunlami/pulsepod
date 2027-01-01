@@ -22,7 +22,7 @@ export function howTheyPlay(d: DrillConfig, people: AthleteProfile[]): string {
   if (people.length < 2) return '';
   const [a, ...rest] = people.map((p) => p.name), then = rest.length > 2 ? `the other ${rest.length}` : rest.join(' and ');
   if (isKnockout(d, people.length)) return `Knockout. ${a} starts, then ${then}`;
-  if (d.mode === 'hot_cold_radar' || d.quiz?.together) return 'All together, with one score';
+  if ((d.mode === 'hot_cold_radar' && !d.turns) || d.quiz?.together) return 'All together, with one score';
   if (['quiz_buzzer', 'hot_potato', 'versus_2p', 'tug_of_war'].includes(d.mode)) return 'Everyone plays at once';
   return `One go each. ${a} first, then ${then}`;
 }

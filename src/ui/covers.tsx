@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { DrillConfig, DrillMode, SessionRecord } from '../domain/drills';
+import { huntMark } from '../domain/hunt';
 import { bleepMark } from '../domain/bleep';
 import { quizName } from '../domain/quiz';
 
@@ -62,7 +63,7 @@ export function mark(s: SessionRecord): { big: string; unit: string; v: number }
     case 'wavelight_bleep': return s.bleep ? bleepMark(s.bleep) : null;
     case 'quiz_pods': return { big: String(t.totalHits), unit: 'right first time', v: t.totalHits };
     case 'quiz_buzzer': case 'hot_potato': case 'tug_of_war': case 'versus_2p': return null;
-    case 'hot_cold_radar': { const ms = s.hits.reduce((a, h) => a + (h.reactionMs ?? 0), 0); return ms ? { big: `${Math.round(ms / 1000)}s`, unit: `to find ${s.hits.length === 1 ? 'it' : `all ${s.hits.length}`}`, v: -ms } : null; }
+    case 'hot_cold_radar': { if (s.hunt) return huntMark(s.hunt, s.hits.length); const ms = s.hits.reduce((a, h) => a + (h.reactionMs ?? 0), 0); return ms ? { big: `${Math.round(ms / 1000)}s`, unit: `to find ${s.hits.length === 1 ? 'it' : `all ${s.hits.length}`}`, v: -ms } : null; }
     default: return t.avgMs == null ? null : { big: s2(t.avgMs)!, unit: 'average per light', v: -t.avgMs };
   }
 }
@@ -74,7 +75,7 @@ export function best(all: SessionRecord[], drillId: string, who: string, not?: s
 }
 export function facts(d: DrillConfig) {
   if (d.work) return `${d.rounds} rounds, ${d.restSec}s of work between`;
-  if (d.mode === 'hot_cold_radar') return d.glow ? 'Find them all. The pod lights up as you get close' : 'Find them all. The pods stay dark';
+  if (d.mode === 'hot_cold_radar') return `${d.oneByOne ? 'Find them one by one' : 'Find any'}${d.limit ? `, ${d.limit < 120 ? `${d.limit} seconds` : `${d.limit / 60} minutes`}` : ', no time limit'}`;
   if (d.mode === 'quiz_pods') return `${d.targetHits} questions. ${quizName(d.quiz ?? { kind: 'times' })}`;
   if (d.mode === 'quiz_buzzer') return 'As long as you like';
   if (d.mode === 'hot_potato') return `${d.rounds} ${d.rounds === 1 ? 'round' : 'rounds'}. ${d.potato === 'blind' ? 'No warning' : d.potato === 'own' ? 'Your own colours' : 'Heats up'}`;

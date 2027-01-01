@@ -4,15 +4,17 @@ import { podManager } from '../ble/PodManager';
 import { POD_COLORS, type PodColorId } from '../ble/protocol';
 import { PodProximityTracker, type HeatReading } from '../ble/rssiKalman';
 import type { PodState } from '../ble/types';
-import type { AthleteProfile } from '../domain/drills';
+import type { AthleteProfile, DrillConfig } from '../domain/drills';
 import type { DrillRunner, LiveSessionState } from '../engine/DrillRunner';
 import { audioCues } from '../engine/audio';
 import { COLOUR } from '../domain/questions';
+import { hiding, Nearest, WORTH, worth } from '../domain/hunt';
 import { coloursFor } from '../domain/people';
 import { guards } from '../domain/story';
 import { coverOf } from './covers';
 import { Floor } from './Floor';
 import { SoundButton } from './Quick';
+import { showRest, stopParty } from './party';
 import { say, settings } from './settings';
 
 const POD_VAR: Record<PodColorId, string> = { cyan: 'var(--pod-cyan)', green: 'var(--pod-green)', red: 'var(--pod-red)', amber: 'var(--pod-amber)', blue: 'var(--pod-blue)', yellow: 'var(--pod-yellow)', magenta: 'var(--pod-magenta)', violet: 'var(--pod-violet)', white: 'var(--pod-white)' };
@@ -125,37 +127,84 @@ export function Play({ live, runner, pods, virtual, here }: { live: LiveSessionS
 const HEAT = { freezing: ['var(--heat-freezing)', 'Freezing'], cold: ['var(--heat-cold)', 'Cold'], warm: ['var(--heat-warm)', 'Warm'], hot: ['var(--heat-hot)', 'Hot'], burning: ['var(--heat-burning)', 'Burning'] } as const;
 // A hidden pod warms up in colour and in brightness, so it is hard to spot from across the room and easy when you are close.
 const GLOW = { freezing: { r: 0, g: 20, b: 80 }, cold: { r: 0, g: 90, b: 120 }, warm: { r: 180, g: 90, b: 0 }, hot: { r: 230, g: 50, b: 0 }, burning: { r: 255, g: 0, b: 0 } };
+// The temperature fills the screen in every design, so the words on it are always white.
+const WHITE = { color: '#fff', '--ink': '#fff', '--on': '#fff' } as React.CSSProperties;
+const HINT = { first: { r: 45, g: 45, b: 45 }, again: { r: 255, g: 255, b: 255 } };
+export interface Hunted { found: { pod: PodState; ms: number; hints: number }[]; hidden: number; hints: number; ms: number; gone: number }
 // Hotter, colder: the one game where the phone comes with you. The whole screen is the temperature.
-export function Hunt({ glow, pods, virtual, onDone, onStop }: { glow: boolean; pods: PodState[]; virtual: boolean; onDone: (found: { pod: PodState; ms: number }[]) => void; onStop: () => void }) {
-  const [queue] = useState(() => pods.map((p) => p.id).sort(() => Math.random() - 0.5));
-  const [found, setFound] = useState(0), [ready, setReady] = useState(false), [r, setR] = useState<HeatReading | null>(null);
-  const now = useRef<HeatReading | null>(null), start = useRef(0), times = useRef<{ pod: PodState; ms: number }[]>([]), sim = useRef(-88), band = useRef('');
-  const target = queue[found];
-  useEffect(() => { void podManager.turnOffAll(); return () => { void podManager.turnOffAll(); }; }, []);
+export function Hunt({ drill, who, pods, virtual, onDone, onStop }: { drill: DrillConfig; who?: string; pods: PodState[]; virtual: boolean; onDone: (h: Hunted) => void; onStop: () => void }) {
+  const { glow, oneByOne, limit = 0 } = drill;
+  const [hid] = useState(() => pods.slice(0, hiding(drill, pods.length)).map((p) => p.id)), [queue] = useState(() => [...hid].sort(() => Math.random() - 0.5));
+  const [found, setFound] = useState<Hunted['found']>([]), [ready, setReady] = useState(false), [r, setR] = useState<HeatReading | null>(null), [target, setTarget] = useState<string | null>(null), [hints, setHints] = useState<Record<string, number>>({}), [left, setLeft] = useState(limit * 1000), [note, setNote] = useState('');
+  const got = useRef<Hunted['found']>([]), asked = useRef<Record<string, number>>({}), from = useRef(0), last = useRef(0), over = useRef(false), flash = useRef<ReturnType<typeof setTimeout>[]>([]), noted = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const aim = useRef<string | null>(null), heat = useRef<HeatReading | null>(null), sim = useRef<Record<string, number>>({});
+  const tell = (t: string) => { setNote(t); clearTimeout(noted.current); noted.current = setTimeout(() => setNote(''), 2200); };
+  const end = () => {
+    if (over.current) return; over.current = true;
+    const here = new Set(podManager.getPods().filter((p) => p.connected).map((p) => p.id)), rest = hid.filter((id) => !got.current.some((f) => f.pod.id === id));
+    onDone({ found: got.current, hidden: hid.length, hints: Object.values(asked.current).reduce((a, b) => a + b, 0), ms: rest.length ? Date.now() - from.current : last.current - from.current, gone: rest.filter((id) => !here.has(id)).length });
+    if (rest.length) showRest(rest.filter((id) => here.has(id)));
+  };
   useEffect(() => {
-    if (!ready || !target) return;
-    const t = new PodProximityTracker(); let on = true, ping: ReturnType<typeof setTimeout>;
-    sim.current = -88; band.current = ''; if (virtual) podManager.setVirtualPodRssi(target, -88);
-    const poll = async () => { const v = await podManager.readRssi(target).catch(() => null); if (!on || v == null) return; const n = t.push(v); now.current = n; setR(n);
-      if (n.band !== band.current) { band.current = n.band; say(HEAT[n.band][1]); if (glow) void podManager.setColor(target, GLOW[n.band], null, true); } };
-    const id = setInterval(poll, 320); void poll();
-    const beat = () => { if (now.current) audioCues.sonarPing(settings.sound, now.current.proximityPct); ping = setTimeout(beat, now.current?.pingIntervalMs ?? 1100); };
+    stopParty();
+    void podManager.turnOffAll().then(() => { if (!from.current) hid.forEach((id) => void podManager.setColor(id, POD_COLORS.white.rgb, 'white', false)); });
+    return () => { flash.current.forEach(clearTimeout); clearTimeout(noted.current); void podManager.turnOffAll(); };
+  }, []);
+  useEffect(() => {
+    if (!ready) return;
+    let on = true, ping: ReturnType<typeof setTimeout>, look: ReturnType<typeof setTimeout>, band = '', turn = 0;
+    const track = new Map<string, PodProximityTracker>(), signal = new Map<string, number>(), near = new Nearest();
+    if (virtual) hid.forEach((id, i) => { sim.current[id] = -84 - i * 3; podManager.setVirtualPodRssi(id, sim.current[id]); });
+    const here = () => new Set(podManager.getPods().filter((p) => p.connected).map((p) => p.id)), still = () => { const h = here(); return queue.filter((id) => h.has(id) && !got.current.some((f) => f.pod.id === id)); };
+    const point = (id: string | null) => { if (id === aim.current) return; if (glow && aim.current) void podManager.turnOff(aim.current); aim.current = id; band = ''; heat.current = null; setTarget(id); setR(null); };
+    const read = async (id: string) => { const v = await podManager.readRssi(id).catch(() => null); if (v == null || !on) return null; let t = track.get(id); if (!t) track.set(id, t = new PodProximityTracker()); const n = t.push(v); signal.set(id, n.filteredDbm); return n; };
+    // The pod being followed is read every time. In between, one of the others, so a nearer one is noticed.
+    const step = async () => {
+      const s = still();
+      if (oneByOne) point(aim.current && s.includes(aim.current) ? aim.current : s[0] ?? null);
+      else { const others = s.filter((id) => id !== aim.current), other = others[turn++ % Math.max(1, others.length)]; if (other) { await read(other); if (!on) return; } const first = s.every((id) => signal.has(id)) || turn > s.length * 2; if (aim.current || first) point(near.choose(signal, still(), other)); }
+      const id = aim.current, n = id ? await read(id) : null;
+      if (!on) return;
+      if (n && id === aim.current) { heat.current = n; setR(n); if (n.band !== band) { band = n.band; say(HEAT[n.band][1]); if (glow) void podManager.setColor(id!, GLOW[n.band], null, true); } }
+      look = setTimeout(step, 260);
+    };
+    void step();
+    const beat = () => { if (heat.current) audioCues.sonarPing(settings.sound && !settings.mute, heat.current.proximityPct); ping = setTimeout(beat, heat.current?.pingIntervalMs ?? 1100); };
     ping = setTimeout(beat, 500);
-    const off = podManager.onTap((e) => { if (e.podId !== target) return; audioCues.finish(settings.sound); void podManager.setColor(target, POD_COLORS.green.rgb, 'green', false);
-      setTimeout(() => void podManager.turnOff(target), 900); now.current = null; setR(null);
-      const pod = podManager.getPods().find((p) => p.id === target); if (pod) times.current.push({ pod, ms: Date.now() - start.current }); start.current = Date.now();
-      if (found + 1 === queue.length) onDone(times.current); else { say(`Found it. ${queue.length - found - 1} to go`); setFound(found + 1); } });
-    return () => { on = false; clearInterval(id); clearTimeout(ping); off(); };
-  }, [ready, target]);
-  if (!ready) return <div className="play" style={{ background: '#0a6c8f' }}><div className="now"><strong data-long>Hide them</strong><p>Put {pods.length} {pods.length === 1 ? 'pod' : 'pods'} around the house. {glow ? 'Each one glows brighter as you get close.' : 'Their lights are off.'}</p></div><footer><button className="go" onClick={() => { start.current = Date.now(); setReady(true); say('Hunt'); }}>Start the hunt</button><button className="line" onClick={onStop}>Stop</button></footer></div>;
-  const deaf = !virtual && !Capacitor.isNativePlatform();
+    const off = podManager.onTap((e) => {
+      if (over.current || !hid.includes(e.podId) || got.current.some((f) => f.pod.id === e.podId)) return;
+      if (oneByOne && e.podId !== aim.current) { audioCues.error(settings.sound); tell('Not that one'); return say('Not that one. Keep looking'); }
+      const pod = podManager.getPods().find((p) => p.id === e.podId); if (!pod) return;
+      const t = Date.now(), used = asked.current[pod.id] ?? 0, pts = worth(used);
+      got.current = [...got.current, { pod, ms: t - last.current, hints: used }]; last.current = t; setFound(got.current);
+      flash.current.forEach(clearTimeout); flash.current = [];
+      audioCues.finish(settings.sound); void podManager.setColor(pod.id, POD_COLORS.green.rgb, 'green', false);
+      if (got.current.length === hid.length) return end();
+      setTimeout(() => { if (on) void podManager.turnOff(pod.id); }, 900);
+      tell(`Pod ${pod.slot} found, ${pts} ${pts === 1 ? 'point' : 'points'}`); say(`Found it. ${hid.length - got.current.length} to go`);
+    });
+    let said = 0;
+    const tick = limit ? setInterval(() => { const ms = Math.max(0, from.current + limit * 1000 - Date.now()); setLeft(ms); if (!ms) { say('Time'); return end(); } for (const [n, t] of [[1, 'One minute left'], [2, 'Ten seconds']] as const) if (said < n && ms <= (n === 1 ? 60000 : 10000)) { said = n; if (limit > 60 || n === 2) say(t); } }, 200) : undefined;
+    return () => { on = false; clearTimeout(look); clearTimeout(ping); clearInterval(tick); off(); };
+  }, [ready]);
+  const hint = () => {
+    const id = aim.current; if (!id || flash.current.length) return;
+    const n = (asked.current[id] ?? 0) + 1; asked.current = { ...asked.current, [id]: n }; setHints(asked.current);
+    // The first is short and dim: it is over here somewhere. After that, bright enough to spot.
+    void podManager.setColor(id, n === 1 ? HINT.first : HINT.again, null, false);
+    flash.current = [setTimeout(() => { void podManager.turnOff(id); flash.current = []; }, n === 1 ? 700 : 1600)];
+  };
+  const start = () => { from.current = last.current = Date.now(); void podManager.turnOffAll(); setReady(true); say('Hunt'); };
+  if (!ready) return <div className="play hunt" style={{ ...WHITE, background: '#0a6c8f' }}><header><span>{who}</span><SoundButton /></header><div className="now"><strong data-long>Hide them</strong><p>Hide the {hid.length === 1 ? 'pod that is lit' : `${hid.length} pods that are lit`}. {hid.length < pods.length ? 'Leave the rest. ' : ''}They go dark when the hunt starts.</p></div><footer><button className="go" onClick={start}>Start the hunt</button><button className="line" onClick={onStop}>Stop</button></footer></div>;
+  const deaf = !virtual && !Capacitor.isNativePlatform(), points = found.reduce((a, f) => a + worth(f.hints), 0), used = target ? hints[target] ?? 0 : 0;
   const [bg, word] = r ? HEAT[r.band] : ['#1d3bd1', deaf ? 'No signal' : 'Listening'];
   return (
-    <div className="play" style={{ background: bg, transition: 'background .4s' }}>
-      <header><span>{found} of {queue.length} found</span><SoundButton /></header>
-      <div className="now"><strong data-long style={{ fontSize: 'min(24vw,104px)' }}>{word}</strong><p>{r?.trend === 'warmer' ? 'Getting warmer' : r?.trend === 'colder' ? 'Getting colder' : deaf ? 'Browsers cannot measure how close a pod is. Play this one in the Android app.' : 'Keep moving'}</p></div>
+    <div className="play hunt" style={{ ...WHITE, background: bg, transition: 'background .4s' }}>
+      {limit > 0 && <div className="time"><i style={{ width: `${(left / (limit * 1000)) * 100}%` }} /></div>}
+      <header><span>{found.length} of {hid.length} found, {points} {points === 1 ? 'point' : 'points'}</span><SoundButton /></header>
+      <div className="now"><strong data-long style={{ fontSize: 'min(24vw,104px)' }}>{word}</strong><p>{note || (r?.trend === 'warmer' ? 'Getting warmer' : r?.trend === 'colder' ? 'Getting colder' : deaf ? 'Browsers cannot measure how close a pod is. Play this one in the Android app.' : !target && found.length ? 'Lost touch with the rest. Walk about, or press Finish' : 'Keep moving')}</p>{limit > 0 && <p>{Math.floor(Math.ceil(left / 1000) / 60)}:{String(Math.ceil(left / 1000) % 60).padStart(2, '0')}</p>}</div>
       <div className="heat" aria-hidden="true"><i style={{ height: `${r?.proximityPct ?? 0}%` }} /></div>
-      <footer>{virtual ? <><button className="go" onClick={() => { sim.current += 9; podManager.setVirtualPodRssi(target, sim.current); if (sim.current > -46) podManager.simulateTap(target); }}>Step closer</button><button className="line" onClick={() => { sim.current -= 9; podManager.setVirtualPodRssi(target, sim.current); }}>Step away</button></>
-        : !glow && <button className="line" onClick={() => { void podManager.setColor(target, POD_COLORS.white.rgb, 'white', false); setTimeout(() => void podManager.turnOff(target), 1000); }}>Give us a flash</button>}<button className="line" onClick={onStop}>Stop</button></footer>
+      <footer>{virtual && target && <><button className="go" onClick={() => { podManager.setVirtualPodRssi(target, sim.current[target] += 9); if (sim.current[target] > -46) podManager.simulateTap(target); }}>Step closer</button><button className="line" onClick={() => podManager.setVirtualPodRssi(target, sim.current[target] -= 9)}>Step away</button></>}
+        {!glow && <button className="line hint" disabled={!target} onClick={hint}>{used < WORTH - 1 ? 'Hint: flash it, 1 point' : 'Hint: flash it, free'}</button>}<button className="line" onClick={found.length ? end : onStop}>{found.length ? 'Finish' : 'Stop'}</button></footer>
     </div>);
 }

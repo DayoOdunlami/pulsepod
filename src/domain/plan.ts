@@ -26,6 +26,7 @@ export function lasts(d: DrillConfig): number {
   if (d.mode === 'hot_potato') return d.rounds * 20;
   if (d.mode === 'tug_of_war') return 40;
   if (d.mode === 'quiz_pods') return d.targetHits * 7;
+  if (d.mode === 'hot_cold_radar' && d.limit) return d.limit;
   if (d.mode === 'quiz_buzzer' || d.mode === 'hot_cold_radar') return 180;
   const one = d.mode === 'all_out' ? 10 : d.endCondition === 'time' ? d.durationSec : d.targetHits * 1.4;
   return d.rounds * (one + 3) + (d.rounds - 1) * d.restSec;
